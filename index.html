@@ -133,8 +133,8 @@ function save(key,val){ S[key]=val; db.set(key,val); }
 // Prima la timeline teneva 80 righe: con un inventario caricato, il mercoledi'
 // sera lunedi' e martedi' erano gia' spariti. Le righe sono solo testo (meno di
 // 100 KB anche piene), percio' ora se ne tengono 500. Oltre il limite escono
-// prima le righe di magazzino piu' vecchie: creazione dell'azienda, cantieri,
-// approvazioni, codice e amministratori restano piu' a lungo.
+// prima le righe di magazzino piu' vecchie: creazione dell'azienda, cantieri
+// (aperti ed eliminati), approvazioni, codice e amministratori restano piu' a lungo.
 const LIMITE_TIMELINE = 500;
 const nomeUtente = () => S.account ? `${S.account.nome} ${S.account.cognome}`.trim() : 'Operatore';
 // Le righe di magazzino nuove hanno matId; le vecchie si riconoscono dal testo.
@@ -926,7 +926,7 @@ function renderInAttesa(){
       <h2 class="fd" style="${sTit}">In attesa</h2>
       <p style="font-size:.85rem;color:var(--t2);line-height:1.6;max-width:20rem;margin-top:.75rem">
         La tua richiesta di entrare in <b style="color:var(--acc)">${esc(S.azienda?.nome||'')}</b> è stata inviata.<br>
-        Chiunque della squadra può approvarla.
+        ${approvanoTutti()?'Chiunque della squadra può approvarla.':'La approva il titolare o un amministratore.'}
       </p>
     </div>
     <div style="${sCard};max-width:20rem;width:100%">
@@ -1174,7 +1174,8 @@ function cardMembro(m,inAttesa){
         <p style="font-size:.62rem;color:var(--t3);font-weight:700;text-transform:uppercase;letter-spacing:.08em">${esc(m.ruolo||'')}${m.tipo==='capo'?' · Titolare':''}</p>
       </div>
     </div>
-    ${inAttesa?`<div style="display:flex;gap:.4rem;margin-top:.75rem">
+    ${inAttesa&&!puoApprovare()?`<p style="font-size:.62rem;color:var(--t3);font-weight:700;margin-top:.6rem">La approva il titolare o un amministratore</p>`:''}
+    ${inAttesa&&puoApprovare()?`<div style="display:flex;gap:.4rem;margin-top:.75rem">
       <button onclick="decidi('${m.id}','attivo')" style="flex:1;background:var(--acc);color:var(--acc-su);border:none;border-radius:.75rem;padding:.6rem;font-size:.65rem;font-weight:900;text-transform:uppercase;cursor:pointer">Approva</button>
       <button onclick="decidi('${m.id}','rifiutato')" style="flex:1;background:var(--bordo);color:var(--t1);border:none;border-radius:.75rem;padding:.6rem;font-size:.65rem;font-weight:900;text-transform:uppercase;cursor:pointer">Rifiuta</button>
       <button onclick="S.showSquadra=false;render();avviso('Lasciato in attesa')" style="flex:1;background:var(--bordo);color:var(--t2);border:none;border-radius:.75rem;padding:.6rem;font-size:.65rem;font-weight:900;text-transform:uppercase;cursor:pointer">Attendi</button>
@@ -1182,7 +1183,7 @@ function cardMembro(m,inAttesa){
   </div>`;
 }
 function decidi(id,stato){
-  const m=S.membri.find(x=>x.id===id); if(!m) return;
+  const m=S.membri.find(x=>x.id===id); if(!m || !puoApprovare()) return;
   if(stato==='rifiutato'){ save('membri',S.membri.filter(x=>x.id!==id)); }
   else { save('membri',S.membri.map(x=>x.id===id?{...x,stato}:x)); }
   // Resta scritto chi ha deciso: serve il giorno che entra qualcuno che non doveva entrare.
@@ -1261,7 +1262,7 @@ function renderMagazzino(){
             </div>
             <div style="display:flex;gap:.4rem;flex-shrink:0">
               <button onclick="allarme('${m.id}')" style="padding:.5rem;border-radius:.7rem;border:none;cursor:pointer;display:flex;background:${m.allarme?'rgba(var(--acc-rgb),.12)':'var(--bordo)'};color:${m.allarme?'var(--acc)':'var(--t3)'}">${m.allarme?I.bell:I.belloff}</button>
-              <button onclick="delMat('${m.id}')" style="padding:.5rem;border-radius:.7rem;border:none;cursor:pointer;display:flex;background:var(--bordo);color:var(--t3)">${I.trash}</button>
+              ${puoAmministrare(S.account)?`<button onclick="delMat('${m.id}')" style="padding:.5rem;border-radius:.7rem;border:none;cursor:pointer;display:flex;background:var(--bordo);color:var(--t3)">${I.trash}</button>`:''}
             </div>
           </div>
           <div style="display:flex;align-items:center;background:color-mix(in srgb,var(--bg) 60%,transparent);padding:.4rem;border-radius:1rem;border:1px solid var(--bordo)">
@@ -1351,7 +1352,16 @@ function rigaTocchi(m,d,totale){
     timestamp:new Date().toISOString(),matId:m.id,pz},...resto]);
 }
 function allarme(id){ save('materials',S.materials.map(m=>m.id===id?{...m,allarme:!m.allarme}:m)); render(); }
-function delMat(id){ if(!confirm('Eliminare questo materiale?'))return; save('materials',S.materials.filter(m=>m.id!==id)); render(); }
+// Cancellare (materiali, cantieri, fasi) e' da chi amministra: agli altri il
+// cestino non compare. La conferma dice QUALE riga: coi guanti si sbaglia riga.
+// La riga in timeline non ha matId: non e' un tocco di magazzino, resta a lungo.
+function delMat(id){
+  const m=S.materials.find(x=>x.id===id); if(!m || !puoAmministrare(S.account)) return;
+  if(!confirm(`Eliminare "${m.nome}" (${m.qta} pz) dal magazzino?`))return;
+  save('materials',S.materials.filter(x=>x.id!==id));
+  addTimeline(`Ha eliminato ${m.nome} dal magazzino (${m.qta} pz)`,'WARNING');
+  render();
+}
 
 // ══════════════════════════════════════════════════════════════
 //  ⑦ CANTIERI
@@ -1372,7 +1382,7 @@ function renderCantieri(){
               <h3 style="font-size:1.05rem;font-weight:900;text-transform:uppercase;letter-spacing:-.02em;margin-bottom:.3rem">${esc(p.nome)}</h3>
               <div style="display:flex;align-items:center;gap:.4rem;color:var(--t2);font-size:.72rem">${I.cal}<span>Inizio: ${fmtData(p.inizio)}</span></div>
             </div>
-            <button onclick="event.stopPropagation();delPrj('${p.id}')" style="padding:.4rem;color:var(--t4);background:none;border:none;cursor:pointer;display:flex;flex-shrink:0">${I.trash}</button>
+            ${puoAmministrare(S.account)?`<button onclick="event.stopPropagation();delPrj('${p.id}')" style="padding:.4rem;color:var(--t4);background:none;border:none;cursor:pointer;display:flex;flex-shrink:0">${I.trash}</button>`:''}
           </div>
           <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:.5rem">
             <div style="min-width:0">
@@ -1392,7 +1402,16 @@ function renderCantieri(){
 }
 function apriNuovo(){ S.showNewPrj=true; S.newPrj={name:'',desc:'',addr:'',date:new Date().toISOString().slice(0,10)}; S.newPrjCoords=null; S.addrSugg=[]; render(); }
 function apriPrj(id){ S.selPrj=id; S.prjTab='info'; S.editMilId=null; render(); }
-function delPrj(id){ if(!confirm('Eliminare il cantiere?'))return; save('projects',S.projects.filter(p=>p.id!==id)); render(); }
+// Solo chi amministra (vedi delMat). Il cantiere eliminato resta in timeline:
+// senza magazzino nel testo, salvaTimeline lo tiene tra le righe importanti.
+function delPrj(id){
+  const p=S.projects.find(x=>x.id===id); if(!p || !puoAmministrare(S.account)) return;
+  if(!confirm(`Eliminare il cantiere "${p.nome}"? Fasi, note e foto del cantiere andranno perse.`))return;
+  save('projects',S.projects.filter(x=>x.id!==id));
+  const n=(p.fasi||[]).length, f=(p.foto||[]).length;
+  addTimeline(`Ha eliminato il cantiere ${p.nome} (${n} ${n===1?'fase':'fasi'}, ${(p.note||[]).length} note, ${f} foto)`,'WARNING');
+  render();
+}
 
 function renderNewPrjModal(){
   return `<div onclick="S.showNewPrj=false;render()" style="position:fixed;inset:0;background:rgba(0,0,0,.92);backdrop-filter:blur(4px);z-index:100;overflow-y:auto;padding:1.5rem">
@@ -1481,10 +1500,10 @@ function prjInfo(p){
           ${S.editMilId===f.id
             ? `<input id="fase-mod" value="${esc(f.testo)}" style="flex:1;background:var(--bordo);border:none;border-radius:.5rem;padding:.3rem .5rem;font-size:.85rem;color:var(--testo)" onblur="salvaFase('${p.id}','${f.id}',this.value)" onkeydown="if(event.key==='Enter')salvaFase('${p.id}','${f.id}',this.value)">`
             : `<div style="flex:1;min-width:0">
-                <span onclick="S.editMilId='${f.id}';render()" style="display:block;font-size:.85rem;${f.fatta?'text-decoration:line-through;color:var(--t3)':'color:var(--testo)'};cursor:text">${esc(f.testo)}</span>
+                <span ${puoModificareFase(f)?`onclick="S.editMilId='${f.id}';render()"`:''} style="display:block;font-size:.85rem;${f.fatta?'text-decoration:line-through;color:var(--t3)':'color:var(--testo)'};cursor:${puoModificareFase(f)?'text':'default'}">${esc(f.testo)}</span>
                 ${f.fatta&&f.fattaIl?`<p style="font-size:.62rem;color:var(--t3);font-weight:700;margin-top:.2rem">✓ ${esc(f.fattaDa)} · ${fmtQuando(f.fattaIl)}</p>`:''}
               </div>`}
-          <button onclick="delFase('${p.id}','${f.id}')" style="padding:.2rem;color:var(--t4);background:none;border:none;cursor:pointer;display:flex;flex-shrink:0">${I.trash}</button>
+          ${puoAmministrare(S.account)?`<button onclick="delFase('${p.id}','${f.id}')" style="padding:.2rem;color:var(--t4);background:none;border:none;cursor:pointer;display:flex;flex-shrink:0">${I.trash}</button>`:''}
         </div>`).join('')}
         <input id="fase-in" placeholder="Aggiungi fase + Invio" style="width:100%;background:var(--sup);border:1px solid var(--bordo);border-radius:.75rem;padding:.75rem 1rem;font-size:.75rem;color:var(--testo)"
           onkeydown="if(event.key==='Enter'&&this.value.trim()){const v=this.value;this.value='';addFase('${p.id}',v)}">
@@ -1559,9 +1578,14 @@ function toggleFase(pid,fid){
   render();
 }
 // Una fase fatta solo di spazi non dice cosa c'e' da fare: non entra in lista.
+// creataDa (id dell'account) dice chi l'ha scritta: lei puo' correggerne il testo.
 function addFase(pid,testo){
   testo=String(testo||'').trim(); if(!testo) return;
-  mapPrj(pid,p=>({...p,fasi:[...p.fasi,{id:db.id(),testo,fatta:false}]})); render(); }
+  mapPrj(pid,p=>({...p,fasi:[...p.fasi,{id:db.id(),testo,fatta:false,creataDa:S.account?.id}]})); render(); }
+// Prima chiunque riscriveva o cancellava il piano del caposquadra. Ora il testo
+// lo cambia chi amministra o chi ha scritto la fase; le fasi vecchie, senza
+// autore, solo chi amministra. Spuntare e aggiungere restano di tutti.
+const puoModificareFase = f => puoAmministrare(S.account) || (!!f.creataDa && f.creataDa===S.account?.id);
 // Se il testo viene cancellato tutto la fase tiene quello di prima: una fase
 // vuota resta in lista senza dire cosa c'e' da fare. Il controllo su editMilId
 // evita il doppio salvataggio (Invio e poi l'uscita dal campo). Durante un
@@ -1570,9 +1594,18 @@ function salvaFase(pid,fid,testo){
   if(ridisegnando || S.editMilId!==fid) return;
   S.editMilId=null;
   testo=String(testo||'').trim();
-  if(!testo){ render(); return; }
+  const f=S.projects.find(x=>x.id===pid)?.fasi.find(x=>x.id===fid);
+  if(!testo || !f || !puoModificareFase(f)){ render(); return; }
   mapPrj(pid,p=>({...p,fasi:p.fasi.map(x=>x.id===fid?{...x,testo}:x)})); render(); }
-function delFase(pid,fid){ if(!confirm('Eliminare questa fase?'))return; mapPrj(pid,p=>({...p,fasi:p.fasi.filter(x=>x.id!==fid)})); render(); }
+// Solo chi amministra (vedi delMat).
+function delFase(pid,fid){
+  const p=S.projects.find(x=>x.id===pid), f=p?.fasi.find(x=>x.id===fid);
+  if(!f || !puoAmministrare(S.account)) return;
+  if(!confirm(`Eliminare la fase "${f.testo}"?`))return;
+  mapPrj(pid,p=>({...p,fasi:p.fasi.filter(x=>x.id!==fid)}));
+  addTimeline(`Ha eliminato la fase "${f.testo}" su ${p.nome}`,'WARNING',{faseId:fid,faseEvento:'eliminata'});
+  render();
+}
 function addNotaPrj(pid){
   const el=document.getElementById('pn-in'); if(!el||!el.value.trim())return;
   const autore=`${S.account.nome} ${S.account.cognome}`.trim();
@@ -1737,6 +1770,11 @@ function renderProfilo(){
 // non puo' cambiare niente dell'azienda. Il titolare puo' tutto, e decide
 // uno per uno a chi passare i poteri di amministratore.
 const puoAmministrare = a => !!a && (a.tipo==='capo' || a.admin===true);
+// "Chi approva i nuovi operatori": prima era solo un'impostazione, e dalla
+// Squadra chiunque approvava lo stesso. Le aziende vecchie senza la voce
+// restano come funzionavano (tutta la squadra).
+const approvanoTutti = () => S.azienda?.approvaTutti!==false;
+const puoApprovare = () => approvanoTutti() || puoAmministrare(S.account);
 
 const TEMI_PRONTI = {
   'Notte':    { bg:'#09090b', sup:'#18181b', testo:'#fafafa', acc:'#f97316' },
@@ -1800,8 +1838,8 @@ function renderImpostazioni(){
       <section>
         <p style="${sSez}">Chi approva i nuovi operatori</p>
         <div style="display:flex;gap:.5rem">
-          <button onclick="setApprova(true)" style="flex:1;background:${az.approvaTutti?'var(--acc)':'var(--bordo)'};color:${az.approvaTutti?'var(--acc-su)':'var(--t1)'};border:none;border-radius:.9rem;padding:.85rem;font-size:.65rem;font-weight:900;text-transform:uppercase;cursor:pointer">Tutta la squadra</button>
-          <button onclick="setApprova(false)" style="flex:1;background:${!az.approvaTutti?'var(--acc)':'var(--bordo)'};color:${!az.approvaTutti?'var(--acc-su)':'var(--t1)'};border:none;border-radius:.9rem;padding:.85rem;font-size:.65rem;font-weight:900;text-transform:uppercase;cursor:pointer">Solo chi amministra</button>
+          <button onclick="setApprova(true)" style="flex:1;background:${approvanoTutti()?'var(--acc)':'var(--bordo)'};color:${approvanoTutti()?'var(--acc-su)':'var(--t1)'};border:none;border-radius:.9rem;padding:.85rem;font-size:.65rem;font-weight:900;text-transform:uppercase;cursor:pointer">Tutta la squadra</button>
+          <button onclick="setApprova(false)" style="flex:1;background:${!approvanoTutti()?'var(--acc)':'var(--bordo)'};color:${!approvanoTutti()?'var(--acc-su)':'var(--t1)'};border:none;border-radius:.9rem;padding:.85rem;font-size:.65rem;font-weight:900;text-transform:uppercase;cursor:pointer">Solo chi amministra</button>
         </div>
       </section>
 
@@ -1809,7 +1847,7 @@ function renderImpostazioni(){
       <section>
         <p style="${sSez}">Collaboratori e poteri</p>
         <div style="background:rgba(var(--acc-rgb),.07);border:1px solid rgba(var(--acc-rgb),.2);border-radius:1rem;padding:.9rem;margin-bottom:.9rem">
-          <p style="font-size:.7rem;color:var(--t1);line-height:1.5">Di base un collaboratore <b>aggiunge soltanto</b>: materiali, cantieri, fasi, note, foto. Non può cambiare le impostazioni. Qui dai l'amministrazione a chi vuoi, uno per uno.</p>
+          <p style="font-size:.7rem;color:var(--t1);line-height:1.5">Di base un collaboratore <b>aggiunge soltanto</b>: materiali, cantieri, fasi, note, foto. Spunta le fasi e corregge quelle scritte da lui. Non cancella cantieri, fasi e materiali e non cambia le impostazioni. Qui dai l'amministrazione a chi vuoi, uno per uno.</p>
         </div>
         <div style="display:flex;flex-direction:column;gap:.7rem">
           <div style="${sCard};display:flex;align-items:center;gap:.9rem;border-color:rgba(var(--acc-rgb),.3)">
@@ -1915,7 +1953,7 @@ function resetAspetto(){
 function delega(id){
   const m=S.membri.find(x=>x.id===id); if(!m) return;
   const ora=!m.admin;
-  if(ora && !confirm(`Dare a ${m.nome} ${m.cognome} i poteri di amministratore?\n\nPotrà cambiare le impostazioni dell'azienda.`)) return;
+  if(ora && !confirm(`Dare a ${m.nome} ${m.cognome} i poteri di amministratore?\n\nPotrà cambiare le impostazioni dell'azienda e cancellare cantieri, fasi e materiali.`)) return;
   save('membri',S.membri.map(x=>x.id===id?{...x,admin:ora}:x));
   if(S.account.id===id) save('account',{...S.account,admin:ora});
   addTimeline(`${ora?'Ha nominato':'Ha tolto i poteri di'} amministratore ${ora?'':'a '}${m.nome} ${m.cognome}`,'WARNING');
@@ -1942,9 +1980,15 @@ function nuovoCodice(){
   addTimeline('Ha cambiato il codice azienda','WARNING');
   render(); avviso('Nuovo codice generato');
 }
-function setApprova(tutti){ save('azienda',{...S.azienda,approvaTutti:tutti}); render(); }
+function setApprova(tutti){
+  if(tutti===approvanoTutti()) return;   // ritoccato lo stesso bottone: niente da scrivere
+  save('azienda',{...S.azienda,approvaTutti:tutti});
+  addTimeline(`Ha deciso che i nuovi operatori li approva ${tutti?'tutta la squadra':'solo chi amministra'}`,'WARNING');
+  render();
+}
 function scollega(id){
-  if(!confirm('Scollegare questo dispositivo?')) return;
+  const d=S.dispositivi.find(x=>x.id===id); if(!d) return;
+  if(!confirm(`Scollegare "${d.nome}" (ultimo accesso ${fmtDataOra(d.ultimo)})?`)) return;
   save('dispositivi',S.dispositivi.filter(d=>d.id!==id));
   addTimeline('Ha scollegato un dispositivo','WARNING');
   render(); avviso('Dispositivo scollegato');
