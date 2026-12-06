@@ -125,6 +125,7 @@ const S = {
   showNewPrj:false, showManageSugg:false, showSquadra:false,
   matSearch:'', newMat:'', noteImgs:[], weather:null, tlMostra:12,
   addrSugg:[], newPrj:{name:'',desc:'',addr:'',date:new Date().toISOString().slice(0,10)}, newPrjCoords:null,
+  modPrj:null, addrScelto:'', addrNessuno:'',
   reg:{}, sostituzione:null, codiceInviato:null, msg:null, lightbox:null, impostazioni:false,
 };
 
@@ -479,7 +480,8 @@ function render(){
   else if(S.sostituzione)        html = renderSostituzione();
   else if(S.account.stato==='attesa') html = renderInAttesa();
   else if(S.impostazioni && puoAmministrare(S.account)) html = renderImpostazioni();
-  else if(S.selPrj)              html = renderPrjDetail();
+  // La finestra del cantiere serve anche a correggerlo, dal dettaglio.
+  else if(S.selPrj)              html = renderPrjDetail() + (S.showNewPrj?renderNewPrjModal():'');
   else html = `
     <div style="height:100dvh;display:flex;flex-direction:column;overflow:hidden">
       <div data-scorre style="flex:1;overflow-y:auto;overscroll-behavior-y:contain;padding-bottom:5.5rem">${renderPagina()}</div>
@@ -1380,14 +1382,14 @@ function renderCantieri(){
           <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:.9rem;gap:.5rem">
             <div style="flex:1;min-width:0">
               <h3 style="font-size:1.05rem;font-weight:900;text-transform:uppercase;letter-spacing:-.02em;margin-bottom:.3rem">${esc(p.nome)}</h3>
-              <div style="display:flex;align-items:center;gap:.4rem;color:var(--t2);font-size:.72rem">${I.cal}<span>Inizio: ${fmtData(p.inizio)}</span></div>
+              <div style="display:flex;align-items:center;gap:.4rem;color:var(--t2);font-size:.72rem">${I.cal}<span>Inizio: ${p.inizio?fmtData(p.inizio):'non indicato'}</span></div>
             </div>
             ${puoAmministrare(S.account)?`<button onclick="event.stopPropagation();delPrj('${p.id}')" style="padding:.4rem;color:var(--t4);background:none;border:none;cursor:pointer;display:flex;flex-shrink:0">${I.trash}</button>`:''}
           </div>
           <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:.5rem">
             <div style="min-width:0">
               <div style="display:flex;align-items:center;gap:.35rem;color:var(--t2);font-size:.72rem;margin-bottom:.5rem">
-                ${I.map}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.indirizzo||'Senza indirizzo')}</span>
+                ${I.map}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(indirizzoCorto(p.indirizzo)||'Senza indirizzo')}</span>
               </div>
               <span style="font-size:.62rem;font-weight:700;background:var(--bg);border:1px solid var(--bordo);padding:.25rem .7rem;border-radius:9999px;color:${p.fasi.length?'var(--t1)':'var(--t4)'}">
                 ${p.fasi.length?`✅ ${fatte}/${p.fasi.length} completate`:'Nessuna fase'}
@@ -1400,7 +1402,21 @@ function renderCantieri(){
     </div>
   </div>`;
 }
-function apriNuovo(){ S.showNewPrj=true; S.newPrj={name:'',desc:'',addr:'',date:new Date().toISOString().slice(0,10)}; S.newPrjCoords=null; S.addrSugg=[]; render(); }
+function apriNuovo(){ S.showNewPrj=true; S.modPrj=null; S.newPrj={name:'',desc:'',addr:'',date:new Date().toISOString().slice(0,10)}; S.newPrjCoords=null; S.addrScelto=''; S.addrNessuno=''; S.addrSugg=[]; render(); }
+/* Prima un cantiere restava com'era il primo giorno: indirizzo, committente e
+   date finivano nelle note. Ora si corregge con la stessa finestra della
+   creazione, gia' compilata. Lo corregge chi amministra o chi l'ha creato
+   (creatoDa, come le fasi); i cantieri vecchi, senza autore, solo chi amministra.
+   L'indirizzo lungo dei cantieri vecchi entra gia' accorciato: salvando si
+   scrive quello corto, coordinate comprese se non si tocca. */
+const puoModificarePrj = p => puoAmministrare(S.account) || (!!p.creatoDa && p.creatoDa===S.account?.id);
+function apriModifica(id){
+  const p=S.projects.find(x=>x.id===id); if(!p || !puoModificarePrj(p)) return;
+  const addr=indirizzoCorto(p.indirizzo);
+  S.newPrj={name:p.nome, desc:p.descrizione||'', addr, date:p.inizio||''};
+  S.newPrjCoords=p.coord||null; S.addrScelto=addr; S.addrNessuno=''; S.addrSugg=[];
+  S.modPrj=id; S.showNewPrj=true; render();
+}
 function apriPrj(id){ S.selPrj=id; S.prjTab='info'; S.editMilId=null; render(); }
 // Solo chi amministra (vedi delMat). Il cantiere eliminato resta in timeline:
 // senza magazzino nel testo, salvaTimeline lo tiene tra le righe importanti.
@@ -1414,10 +1430,11 @@ function delPrj(id){
 }
 
 function renderNewPrjModal(){
+  const mod=!!S.modPrj;
   return `<div onclick="S.showNewPrj=false;render()" style="position:fixed;inset:0;background:rgba(0,0,0,.92);backdrop-filter:blur(4px);z-index:100;overflow-y:auto;padding:1.5rem">
     <div onclick="event.stopPropagation()" class="su" style="max-width:32rem;margin:0 auto;background:var(--sup);border-radius:2rem;border:1px solid var(--bordo);padding:1.75rem;display:flex;flex-direction:column;gap:1.25rem">
       <div style="display:flex;justify-content:space-between;align-items:center">
-        <h2 class="fd" style="${sTit}">Nuovo Cantiere</h2>
+        <h2 class="fd" style="${sTit}">${mod?'Modifica Cantiere':'Nuovo Cantiere'}</h2>
         <button onclick="S.showNewPrj=false;render()" style="color:var(--t2);background:none;border:none;cursor:pointer;font-weight:700;font-size:.8rem">Chiudi</button>
       </div>
       <div><label style="${sLabel}">Nome cantiere</label>
@@ -1426,18 +1443,19 @@ function renderNewPrjModal(){
         <label style="${sLabel}">Indirizzo</label>
         <div style="position:relative">
           <span style="position:absolute;left:1rem;top:50%;transform:translateY(-50%);color:var(--t3);pointer-events:none">${I.map}</span>
-          <input id="np-addr" value="${esc(S.newPrj.addr)}" oninput="S.newPrj.addr=this.value;cercaIndirizzo(this.value)" placeholder="Cerca via, piazza..." style="${sInput};padding-left:3rem">
+          <input id="np-addr" value="${esc(S.newPrj.addr)}" oninput="scriviIndirizzo(this.value)" placeholder="Cerca via, piazza..." style="${sInput};padding-left:3rem">
         </div>
-        ${S.addrSugg.length?`<div style="position:absolute;left:0;right:0;top:calc(100% + .5rem);background:var(--sup);border:1px solid var(--bordo);border-radius:1rem;overflow:hidden;z-index:10;max-height:12rem;overflow-y:auto">
-          ${S.addrSugg.map(s=>`<button onclick="pickAddr(${JSON.stringify(s.display_name).replace(/"/g,'&quot;')},${s.lat},${s.lon})" style="width:100%;text-align:left;padding:.75rem 1rem;font-size:.72rem;color:var(--t1);background:none;border:none;border-bottom:1px solid var(--bordo);cursor:pointer">${esc(s.display_name)}</button>`).join('')}
+        ${S.addrSugg.length?`<div id="np-sugg" style="position:absolute;left:0;right:0;top:calc(100% + .5rem);background:var(--sup);border:1px solid var(--bordo);border-radius:1rem;overflow:hidden;z-index:10;max-height:14rem;overflow-y:auto">
+          ${S.addrSugg.map((s,i)=>`<button onclick="pickAddr(${i})" style="width:100%;text-align:left;padding:.8rem 1rem;font-size:.78rem;font-weight:600;color:var(--testo);background:none;border:none;border-bottom:1px solid var(--bordo);cursor:pointer">${esc(s.testo)}${s.nome?`<span style="display:block;font-size:.65rem;font-weight:500;color:var(--t3);margin-top:.15rem">${esc(s.nome)}</span>`:''}</button>`).join('')}
         </div>`:''}
-        ${S.newPrjCoords?`<p style="font-size:.65rem;color:#22c55e;font-weight:700;margin-top:.5rem">✅ Coordinate GPS acquisite</p>`:''}
+        ${S.addrNessuno?`<p id="np-nessuno" style="font-size:.68rem;color:var(--t2);font-weight:600;margin-top:.5rem">${S.addrNessuno==='rete'?'Ricerca indirizzi non disponibile':'Nessun indirizzo trovato'}: puoi scriverlo a mano</p>`:''}
+        ${S.newPrjCoords?`<p id="np-gps" style="font-size:.65rem;color:#22c55e;font-weight:700;margin-top:.5rem">✅ Coordinate GPS acquisite</p>`:''}
       </div>
       <div><label style="${sLabel}">Data inizio</label>
         <input id="np-date" type="date" value="${S.newPrj.date}" oninput="S.newPrj.date=this.value" style="${sInput}"></div>
       <div><label style="${sLabel}">Descrizione lavori</label>
         <textarea id="np-desc" oninput="S.newPrj.desc=this.value" placeholder="Descrivi l'intervento..." style="${sInput};min-height:80px;resize:none">${esc(S.newPrj.desc)}</textarea></div>
-      <button onclick="creaPrj()" style="${sBtn}">Crea cantiere</button>
+      ${mod?`<button onclick="salvaPrj()" style="${sBtn}">Salva modifiche</button>`:`<button onclick="creaPrj()" style="${sBtn}">Crea cantiere</button>`}
     </div>
   </div>`;
 }
@@ -1446,24 +1464,137 @@ function renderNewPrjModal(){
 let timerAddr=null;
 function cercaIndirizzo(v){
   clearTimeout(timerAddr);
-  if(v.length<4){ S.addrSugg=[]; return; }
+  // Il "nessun risultato" parlava del testo di prima: sparisce appena si scrive.
+  S.addrNessuno=''; document.getElementById('np-nessuno')?.remove();
+  if(v.trim().length<4){ S.addrSugg=[]; document.getElementById('np-sugg')?.remove(); return; }
   timerAddr=setTimeout(async()=>{
+    let trovati=null;
     try{
-      const r=await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(v)}&limit=5`);
-      S.addrSugg=await r.json();
-    }catch{ S.addrSugg=[]; }
+      const r=await fetch(`https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&q=${encodeURIComponent(v)}&limit=8`);
+      trovati=suggerimentiIndirizzo(await r.json());
+    }catch{}
+    // Risposta arrivata tardi: nel frattempo il testo e' cambiato o un
+    // indirizzo e' gia' stato scelto. Prima la lista ricompariva sopra la scelta.
+    if(!S.showNewPrj || S.newPrj.addr!==v) return;
+    S.addrSugg=trovati||[];
+    S.addrNessuno = !trovati ? 'rete' : trovati.length ? '' : 'vuoto';
     // Il cursore lo rimette render() dov'era: prima lo riportava a forza qui,
     // anche se nel frattempo eri passato a scrivere in un altro campo.
     render();
   },600);
 }
-function pickAddr(nome,lat,lng){ S.newPrj.addr=nome; S.newPrjCoords={lat:+lat,lng:+lng}; S.addrSugg=[]; render(); }
+/* Prima l'indirizzo salvato era il display_name intero di Nominatim ("120, Via
+   Flavia, Zona Industriale di Trieste, Borgo San Sergio, ..., Italia"):
+   illeggibile in lista e sul telefono. Ora si compone dai dati strutturati
+   (addressdetails=1): "Via Flavia 120, 34147 Trieste". La stessa via arriva
+   spesso piu' volte (un pezzo di strada per volta, un negozio per civico): a
+   parita' di indirizzo resta una riga sola. Il nome del posto (un negozio, un
+   ospedale) compare sotto in piccolo, solo per riconoscerlo: non si salva. */
+function etichettaIndirizzo(r){
+  const a=r.address||{};
+  const via=a.road||a.pedestrian||a.square||a.footway||a.path||a.cycleway;
+  const citta=a.city||a.town||a.village||a.hamlet||a.municipality;
+  if(!via && !citta) return indirizzoCorto(r.display_name);
+  const luogo=[a.postcode,citta].filter(Boolean).join(' ');
+  if(via) return [via+(a.house_number?' '+a.house_number:''), luogo].filter(Boolean).join(', ');
+  return r.name && r.name!==citta ? `${r.name}, ${luogo}` : luogo;
+}
+function suggerimentiIndirizzo(lista){
+  const visti=new Map();
+  for(const r of (Array.isArray(lista)?lista:[])){
+    const testo=etichettaIndirizzo(r); if(!testo) continue;
+    const a=r.address||{}, via=a.road||a.pedestrian||a.square;
+    const nome = r.name && r.name!==via && !testo.startsWith(r.name) ? r.name : '';
+    // Il CAP non conta: una via lunga ne ha piu' d'uno, e a volte manca.
+    const chiave=testo.replace(/\b\d{5} /,'').toLowerCase(), gia=visti.get(chiave);
+    // Doppione: se uno dei due e' l'indirizzo "nudo", sotto non si scrive nessun
+    // negozio; se il primo non aveva il CAP, si tiene quello che ce l'ha.
+    if(gia){
+      if(!nome) gia.nome='';
+      if(!/\b\d{5} /.test(gia.testo) && /\b\d{5} /.test(testo)) Object.assign(gia,{testo,lat:+r.lat,lng:+r.lon});
+      continue;
+    }
+    visti.set(chiave,{testo,nome,lat:+r.lat,lng:+r.lon});
+  }
+  return [...visti.values()].slice(0,5);
+}
+/* I cantieri vecchi hanno ancora l'indirizzo lungo salvato: si mostra
+   accorciato, senza riscriverlo (si riscrive solo se il cantiere viene
+   modificato). Tiene via, civico, CAP e comune; toglie zona, quartiere,
+   provincia, regione e paese. Un indirizzo scritto a mano (meno di 5 pezzi
+   separati da virgole, o che non finisce col paese) resta com'e'.
+   Il CAP dice dov'e' il comune: con la terza cifra 0 non e' il capoluogo, e
+   allora l'ultimo pezzo e' la provincia ("..., Muggia, Trieste"): il comune
+   e' quello prima. */
+const RE_CIVICO=/^\d+\s*[a-z]?(\/\w+)?$/i;
+function indirizzoCorto(s){
+  s=String(s||'').trim();
+  let p=s.split(',').map(x=>x.trim()).filter(Boolean);
+  if(p.length<5 || /\d/.test(p[p.length-1])) return s;
+  p.pop();                                              // il paese
+  const iCap=p.findIndex(x=>/^\d{5}$/.test(x));
+  const cap=iCap>=0 ? p.splice(iCap,1)[0] : '';
+  p.pop();                                              // la regione
+  p=p.filter(x=>!/^(provincia|città metropolitana|libero consorzio|unione|comunità)\b/i.test(x));
+  const nome = p.length>2 && RE_CIVICO.test(p[1]) ? p.shift() : '';
+  const civico = RE_CIVICO.test(p[0]||'') ? p.shift() : '';
+  if(!p.length) return s;
+  const via=p[0];
+  const citta = p.length>2 && cap[2]==='0' ? p[p.length-2] : p[p.length-1];
+  const luogo=[cap, citta!==via ? citta : ''].filter(Boolean).join(' ');
+  return [nome, via+(civico?' '+civico:''), luogo].filter(Boolean).join(', ');
+}
+// Scrivere a mano dopo aver scelto dalla lista: le coordinate erano ancora
+// quelle della scelta e Maps portava nel posto sbagliato. Se il testo non e'
+// piu' quello scelto, le coordinate si azzerano (e la spunta verde sparisce).
+function scriviIndirizzo(v){
+  S.newPrj.addr=v;
+  if(S.newPrjCoords && v.trim()!==S.addrScelto){ S.newPrjCoords=null; document.getElementById('np-gps')?.remove(); }
+  cercaIndirizzo(v);
+}
+function pickAddr(i){
+  const s=S.addrSugg[i]; if(!s) return;
+  clearTimeout(timerAddr);
+  S.newPrj.addr=s.testo; S.addrScelto=s.testo; S.newPrjCoords={lat:s.lat,lng:s.lng};
+  S.addrSugg=[]; S.addrNessuno=''; render();
+}
+// creatoDa (id dell'account): chi ha creato il cantiere puo' correggerlo (vedi apriModifica).
 function creaPrj(){
   const nome=(document.getElementById('np-name')?.value||S.newPrj.name).trim();
   if(!nome) return avviso('Serve il nome del cantiere','ko');
-  save('projects',[{id:db.id(),nome,descrizione:S.newPrj.desc,indirizzo:S.newPrj.addr,inizio:S.newPrj.date,coord:S.newPrjCoords,foto:[],fasi:[],note:[],creato:new Date().toISOString()},...S.projects]);
+  save('projects',[{id:db.id(),nome,descrizione:S.newPrj.desc,indirizzo:pulisci(S.newPrj.addr),inizio:S.newPrj.date,coord:S.newPrjCoords,foto:[],fasi:[],note:[],creato:new Date().toISOString(),creatoDa:S.account?.id},...S.projects]);
   S.showNewPrj=false; addTimeline(`Ha aperto il cantiere ${nome}`,'SUCCESS'); render();
 }
+// In timeline una riga sola con cosa e' cambiato. Se non e' cambiato niente
+// non si scrive nulla (nemmeno l'indirizzo vecchio accorciato).
+function salvaPrj(){
+  const p=S.projects.find(x=>x.id===S.modPrj);
+  if(!p || !puoModificarePrj(p)){ S.showNewPrj=false; S.modPrj=null; render(); return; }
+  const nome=(document.getElementById('np-name')?.value||S.newPrj.name).trim();
+  if(!nome) return erroreCampo('np-name','Serve il nome del cantiere');
+  const nuovo={nome, indirizzo:pulisci(S.newPrj.addr), inizio:S.newPrj.date||'', descrizione:String(S.newPrj.desc||'').trim(), coord:S.newPrjCoords||null};
+  const cambi=[];
+  if(nuovo.nome!==p.nome) cambi.push('nome');
+  if(nuovo.indirizzo!==indirizzoCorto(p.indirizzo) || JSON.stringify(nuovo.coord)!==JSON.stringify(p.coord||null)) cambi.push('indirizzo');
+  if(nuovo.inizio!==(p.inizio||'')) cambi.push('data');
+  if(nuovo.descrizione!==String(p.descrizione||'').trim()) cambi.push('descrizione');
+  S.showNewPrj=false; S.modPrj=null;
+  if(!cambi.length){ render(); return avviso('Nessuna modifica da salvare'); }
+  mapPrj(p.id,x=>({...x,...nuovo}));
+  addTimeline(`Ha modificato il cantiere ${nome}: ${cambi.join(', ')}${cambi.includes('nome')?` (prima si chiamava ${p.nome})`:''}`,'INFO');
+  render(); avviso('Cantiere aggiornato');
+}
+// Dove e quando: l'apprendista apre il cantiere la mattina per sapere dove
+// andare. Senza coordinate ma con l'indirizzo, Maps cerca il testo.
+function linkMaps(p){
+  if(p.coord) return `https://www.google.com/maps/search/?api=1&query=${p.coord.lat},${p.coord.lng}`;
+  const ind=indirizzoCorto(p.indirizzo);
+  return ind ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ind)}` : '';
+}
+const dataInizio = p => {
+  const d=p.inizio && new Date(p.inizio+'T00:00');
+  return d && !isNaN(d) ? d.toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'long',year:'numeric'}) : '';
+};
 
 function renderPrjDetail(){
   const p=S.projects.find(x=>x.id===S.selPrj);
@@ -1475,7 +1606,7 @@ function renderPrjDetail(){
         <button onclick="S.selPrj=null;render()" style="padding:.4rem;color:var(--t1);background:none;border:none;cursor:pointer;display:flex;flex-shrink:0">${I.back}</button>
         <h2 style="font-size:.95rem;font-weight:900;text-transform:uppercase;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.nome)}</h2>
       </div>
-      ${p.coord?`<a href="https://www.google.com/maps/search/?api=1&query=${p.coord.lat},${p.coord.lng}" target="_blank" rel="noopener" style="background:var(--sup);padding:.5rem;border-radius:.75rem;color:var(--t1);display:flex;flex-shrink:0">${I.map}</a>`:''}
+      ${linkMaps(p)?`<a href="${esc(linkMaps(p))}" target="_blank" rel="noopener" style="background:var(--sup);padding:.5rem;border-radius:.75rem;color:var(--t1);display:flex;flex-shrink:0">${I.map}</a>`:''}
     </header>
     <nav style="display:flex;background:color-mix(in srgb,var(--sup) 30%,transparent);padding:.4rem 1.5rem;border-bottom:1px solid var(--sup);flex-shrink:0">
       ${tabs.map(t=>`<button onclick="S.prjTab='${t.id}';render()" style="padding:.5rem 1rem;font-size:.68rem;font-weight:700;text-transform:uppercase;border:none;background:none;cursor:pointer;border-bottom:2px solid ${S.prjTab===t.id?'var(--acc)':'transparent'};color:${S.prjTab===t.id?'var(--acc)':'var(--t3)'}">${t.l}</button>`).join('')}
@@ -1486,7 +1617,22 @@ function renderPrjDetail(){
   </div>`;
 }
 function prjInfo(p){
+  const ind=indirizzoCorto(p.indirizzo), data=dataInizio(p), maps=linkMaps(p);
   return `<div style="display:flex;flex-direction:column;gap:1.5rem">
+    <div style="${sCard};padding:1rem;display:flex;flex-direction:column;gap:.75rem">
+      <div style="display:flex;gap:.6rem;align-items:flex-start">
+        <span style="color:var(--acc);display:flex;flex-shrink:0;margin-top:.1rem">${I.map}</span>
+        <p style="font-size:.92rem;font-weight:700;line-height:1.4;color:${ind?'var(--testo)':'var(--t3)'};overflow-wrap:anywhere">${ind?esc(ind):'Indirizzo non indicato'}</p>
+      </div>
+      <div style="display:flex;gap:.6rem;align-items:center;font-size:.8rem;color:var(--t1)">
+        <span style="color:var(--acc);display:flex;flex-shrink:0;width:18px;justify-content:center">${I.cal}</span>
+        <span>${data?`Inizio: <b style="color:var(--testo)">${esc(data)}</b>`:'Data d\'inizio non indicata'}</span>
+      </div>
+      ${maps||puoModificarePrj(p)?`<div style="display:flex;gap:.5rem">
+        ${maps?`<a href="${esc(maps)}" target="_blank" rel="noopener" style="${sBtn};flex:1;padding:.85rem;font-size:.65rem;display:flex;align-items:center;justify-content:center;gap:.4rem;text-decoration:none">${I.map} Apri in Maps</a>`:''}
+        ${puoModificarePrj(p)?`<button onclick="apriModifica('${p.id}')" style="${sBtn2};flex:1;padding:.85rem;font-size:.65rem">Modifica cantiere</button>`:''}
+      </div>`:''}
+    </div>
     <div style="background:color-mix(in srgb,var(--sup) 50%,transparent);border:1px solid var(--sup);padding:1rem;border-radius:1.25rem">
       <p style="${sSot};color:var(--t4);margin-bottom:.25rem">Descrizione</p>
       <p style="font-size:.85rem;color:var(--testo);line-height:1.6;font-style:italic">${esc(p.descrizione||'Nessuna descrizione.')}</p>
@@ -1847,7 +1993,7 @@ function renderImpostazioni(){
       <section>
         <p style="${sSez}">Collaboratori e poteri</p>
         <div style="background:rgba(var(--acc-rgb),.07);border:1px solid rgba(var(--acc-rgb),.2);border-radius:1rem;padding:.9rem;margin-bottom:.9rem">
-          <p style="font-size:.7rem;color:var(--t1);line-height:1.5">Di base un collaboratore <b>aggiunge soltanto</b>: materiali, cantieri, fasi, note, foto. Spunta le fasi e corregge quelle scritte da lui. Non cancella cantieri, fasi e materiali e non cambia le impostazioni. Qui dai l'amministrazione a chi vuoi, uno per uno.</p>
+          <p style="font-size:.7rem;color:var(--t1);line-height:1.5">Di base un collaboratore <b>aggiunge soltanto</b>: materiali, cantieri, fasi, note, foto. Spunta le fasi e corregge le fasi e i cantieri creati da lui. Non cancella cantieri, fasi e materiali e non cambia le impostazioni. Qui dai l'amministrazione a chi vuoi, uno per uno.</p>
         </div>
         <div style="display:flex;flex-direction:column;gap:.7rem">
           <div style="${sCard};display:flex;align-items:center;gap:.9rem;border-color:rgba(var(--acc-rgb),.3)">
