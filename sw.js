@@ -2,7 +2,7 @@
    Tiene l'app disponibile anche senza rete (in cantiere capita spesso).
    ⚠️ Alzare VERSIONE a ogni pubblicazione, altrimenti i telefoni
    continuano a mostrare la versione vecchia presa dalla cache. */
-const VERSIONE = 'rigops-v8';
+const VERSIONE = 'rigops-v9';
 const FILE = [
   './',
   './index.html',
@@ -40,6 +40,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   // Meteo e ricerca indirizzi devono sempre andare in rete, mai dalla cache.
   if (url.origin !== location.origin) return;
+  if (e.request.method !== 'GET') return;
   // La pagina e il suo contorno (codice, manifest, immagini del marchio) si
   // chiedono sempre al sito. Il resto puo' passare dalla scorta del browser.
   const sempreFresco = e.request.mode === 'navigate'
@@ -47,8 +48,13 @@ self.addEventListener('fetch', e => {
   e.respondWith(
     fetch(sempreFresco ? inRete(e.request.url) : e.request)
       .then(r => {
-        const copia = r.clone();
-        caches.open(VERSIONE).then(c => c.put(e.request, copia)).catch(() => {});
+        // Solo le risposte buone finiscono nella scorta. Prima anche una pagina
+        // d'errore di GitHub (sito giu' un minuto, 404) prendeva il posto della
+        // copia buona, e senza rete l'app si apriva sull'errore.
+        if (r.ok) {
+          const copia = r.clone();
+          caches.open(VERSIONE).then(c => c.put(e.request, copia)).catch(() => {});
+        }
         return r;
       })
       .catch(() => caches.match(e.request).then(r => r || caches.match('./index.html')))

@@ -39,6 +39,9 @@
   *::-webkit-scrollbar { display: none; }
   input, textarea, button, select { font-family: inherit; }
   input:focus, textarea:focus { outline: none; }
+  /* Il campo da correggere dopo un errore: rosso come l'avviso, cosi' chi ha
+     fretta (o i guanti) vede subito dove rimettere mano. */
+  .campo-errore { border-color: #ef4444 !important; box-shadow: 0 0 0 3px rgba(239,68,68,.22); }
   @keyframes su { from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:translateY(0)} }
   .su { animation: su .25s ease both; }
   @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.35} }
@@ -136,6 +139,13 @@ function addTimeline(details, tipo='INFO'){
 const fmtTime = ts => new Date(ts).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
 const fmtData = d => new Date(d).toLocaleDateString('it-IT');
 const fmtDataOra = d => new Date(d).toLocaleString('it-IT',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+// Timeline e note mostravano solo l'ora: dopo due giorni "14:32" non diceva
+// piu' quando. Oggi resta l'ora, poi "ieri", poi il giorno.
+const fmtQuando = d => {
+  const t=new Date(d), oggi=new Date(); oggi.setHours(0,0,0,0);
+  const giorni=Math.round((oggi - new Date(t).setHours(0,0,0,0))/864e5);
+  return giorni===0 ? fmtTime(d) : giorni===1 ? 'ieri '+fmtTime(d) : fmtDataOra(d);
+};
 const iniz = n => (n||'?').split(' ').map(x=>x[0]).join('').toUpperCase().slice(0,2);
 const esc = s => String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 const mascheraEmail = e => { const [a,b]=String(e||'').split('@'); return a ? a[0]+'****'+a.slice(-1)+'@'+(b||'') : ''; };
@@ -145,10 +155,18 @@ const hash = s => { let h=0; for(let i=0;i<s.length;i++){h=((h<<5)-h)+s.charCode
 // 8 caratteri su un alfabeto di 32 (niente I, O, 0, 1: si confondono quando
 // uno detta il codice al telefono) = 1.099.511.627.776 combinazioni possibili.
 // Con 4 caratteri erano solo un milione: indovinabili da un programma.
-const codiceAzienda = () => 'RIG-'+Array.from({length:8},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*32)]).join('');
+const ALFABETO_CODICE = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const codiceAzienda = () => 'RIG-'+Array.from({length:8},()=>ALFABETO_CODICE[Math.floor(Math.random()*32)]).join('');
 const codiceOTP = () => String(Math.floor(100000+Math.random()*900000));
 
-function avviso(testo, tipo='ok'){ S.msg={testo,tipo}; render(); setTimeout(()=>{S.msg=null;render()},3200); }
+// Un avviso nuovo azzera il conto alla rovescia di quello vecchio: prima il
+// timer del primo cancellava il secondo dopo pochi istanti.
+let timerAvviso=null;
+function avviso(testo, tipo='ok'){
+  S.msg={testo,tipo}; render();
+  clearTimeout(timerAvviso);
+  timerAvviso=setTimeout(()=>{S.msg=null;render()},3200);
+}
 
 // ── COLORI DELL'AZIENDA ────────────────────────────────────────
 const TEMA_BASE = { bg:'#09090b', sup:'#18181b', testo:'#fafafa', acc:'#f97316' };
@@ -257,20 +275,20 @@ function renderVisore(){
   return `<div style="position:fixed;inset:0;background:#000;z-index:300;display:flex;flex-direction:column">
     <header style="display:flex;justify-content:space-between;align-items:center;padding:1rem 1.25rem;padding-top:calc(1rem + env(safe-area-inset-top));background:rgba(0,0,0,.6);z-index:2">
       <div style="min-width:0">
-        <p style="font-size:.8rem;font-weight:900;color:var(--testo);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(L.titolo||'')}</p>
-        <p style="font-size:.65rem;color:var(--t2);font-weight:700">${L.i+1} di ${L.foto.length} · ${pesoKB(L.foto[L.i])} KB</p>
+        <p style="font-size:.8rem;font-weight:900;color:#fafafa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(L.titolo||'')}</p>
+        <p style="font-size:.65rem;color:#a1a1aa;font-weight:700">${L.i+1} di ${L.foto.length} · ${pesoKB(L.foto[L.i])} KB</p>
       </div>
-      <button onclick="chiudiVisore()" style="background:rgba(39,39,42,.8);color:var(--testo);border:none;border-radius:1rem;padding:.6rem 1rem;font-size:.7rem;font-weight:900;text-transform:uppercase;cursor:pointer;flex-shrink:0">Chiudi</button>
+      <button onclick="chiudiVisore()" style="background:rgba(39,39,42,.8);color:#fafafa;border:none;border-radius:1rem;padding:.6rem 1rem;font-size:.7rem;font-weight:900;text-transform:uppercase;cursor:pointer;flex-shrink:0">Chiudi</button>
     </header>
     <div id="lb-area" style="flex:1;overflow:hidden;position:relative;touch-action:none;display:flex;align-items:center;justify-content:center">
       <img id="lb-img" src="${L.foto[L.i]}" draggable="false"
         style="max-width:100%;max-height:100%;object-fit:contain;transform-origin:center center;will-change:transform;user-select:none">
     </div>
     ${L.foto.length>1?`<div style="display:flex;justify-content:center;gap:1rem;padding:1rem;padding-bottom:calc(1rem + env(safe-area-inset-bottom));background:rgba(0,0,0,.6)">
-      <button onclick="scorriFoto(-1)" style="background:rgba(39,39,42,.8);color:var(--testo);border:none;border-radius:1rem;padding:.7rem 1.5rem;font-size:1rem;cursor:pointer">‹</button>
-      <button onclick="scorriFoto(1)" style="background:rgba(39,39,42,.8);color:var(--testo);border:none;border-radius:1rem;padding:.7rem 1.5rem;font-size:1rem;cursor:pointer">›</button>
+      <button onclick="scorriFoto(-1)" style="background:rgba(39,39,42,.8);color:#fafafa;border:none;border-radius:1rem;padding:.7rem 1.5rem;font-size:1rem;cursor:pointer">‹</button>
+      <button onclick="scorriFoto(1)" style="background:rgba(39,39,42,.8);color:#fafafa;border:none;border-radius:1rem;padding:.7rem 1.5rem;font-size:1rem;cursor:pointer">›</button>
     </div>`:''}
-    <p id="lb-hint" style="position:absolute;bottom:${L.foto.length>1?'5.5rem':'1.5rem'};left:0;right:0;text-align:center;font-size:.62rem;color:var(--t3);font-weight:700;text-transform:uppercase;letter-spacing:.1em;pointer-events:none">Due dita per zoomare · doppio tocco</p>
+    <p id="lb-hint" style="position:absolute;bottom:${L.foto.length>1?'5.5rem':'1.5rem'};left:0;right:0;text-align:center;font-size:.62rem;color:#71717a;font-weight:700;text-transform:uppercase;letter-spacing:.1em;pointer-events:none">Due dita per zoomare · doppio tocco</p>
   </div>`;
 }
 
@@ -370,7 +388,7 @@ const I = {
 // ── STILI RIUSABILI ────────────────────────────────────────────
 const sInput = 'width:100%;background:var(--bg);border:1px solid var(--bordo);border-radius:1rem;padding:1rem;font-size:.9rem;color:var(--testo)';
 const sLabel = 'font-size:.65rem;font-weight:700;text-transform:uppercase;letter-spacing:.15em;color:var(--t3);display:block;margin-bottom:.5rem';
-const sBtn   = 'width:100%;background:var(--acc);color:var(--bg);font-weight:900;padding:1.1rem;border-radius:1.25rem;font-size:.72rem;text-transform:uppercase;letter-spacing:.12em;border:none;cursor:pointer';
+const sBtn   = 'width:100%;background:var(--acc);color:var(--acc-su);font-weight:900;padding:1.1rem;border-radius:1.25rem;font-size:.72rem;text-transform:uppercase;letter-spacing:.12em;border:none;cursor:pointer';
 const sBtn2  = 'width:100%;background:var(--sup);color:var(--testo);font-weight:900;padding:1.1rem;border-radius:1.25rem;font-size:.72rem;text-transform:uppercase;letter-spacing:.12em;border:1px solid var(--bordo);cursor:pointer';
 const sCard  = 'background:var(--sup);border:1px solid var(--bordo);border-radius:1.5rem;padding:1.25rem';
 const sTit   = 'font-size:1.5rem;font-weight:900;text-transform:uppercase;font-style:italic;letter-spacing:-.03em';
@@ -391,6 +409,37 @@ function chiaveVista(){
   return 'scheda:'+S.tab;
 }
 let vistaPrec = '';
+let ridisegnando = false;   // vero solo mentre render() sostituisce la pagina
+
+/* render() ricrea anche i campi di testo, e prima li ricreava vuoti: chi stava
+   scrivendo perdeva tutto appena arrivava un avviso, una foto compressa o il
+   timer che toglie l'avviso. Ora, se si resta sulla stessa schermata, prima di
+   ridisegnare si legge cosa c'e' scritto in ogni campo con un id e dove sta il
+   cursore, e dopo si rimette tutto com'era (tastiera compresa).
+   Se pero' il codice ha cambiato apposta cosa mostrare in un campo (es. un
+   indirizzo scelto dalla lista), vince quello nuovo. Chi invia e vuole il campo
+   vuoto lo svuota prima di chiamare render(). */
+function leggiBozze(){
+  const campi={};
+  document.querySelectorAll('#app input[id]:not([type=file]),#app textarea[id]').forEach(el=>{
+    campi[el.id]={valore:el.value, partenza:el.defaultValue};
+  });
+  const a=document.activeElement;
+  let cursore=null;
+  if(a && campi[a.id]){ cursore={id:a.id}; try{ cursore.da=a.selectionStart; cursore.a=a.selectionEnd; }catch{} }
+  return {campi,cursore};
+}
+function rimettiBozze({campi,cursore}){
+  for(const id in campi){
+    const el=document.getElementById(id), c=campi[id];
+    if(el && el.defaultValue===c.partenza && el.value!==c.valore) el.value=c.valore;
+  }
+  const el=cursore && document.getElementById(cursore.id);
+  if(el){
+    el.focus({preventScroll:true});
+    try{ if(cursore.da!=null) el.setSelectionRange(cursore.da,cursore.a); }catch{}
+  }
+}
 
 function render(){
   const app=document.getElementById('app');
@@ -398,8 +447,13 @@ function render(){
      ricreato: senza questo, ogni azione riportava la pagina in cima. */
   const vista = chiaveVista();
   const prima = document.querySelector('[data-scorre]');
-  const quota = (prima && vista===vistaPrec) ? prima.scrollTop : 0;
+  const stessa = vista===vistaPrec;
+  const quota = (prima && stessa) ? prima.scrollTop : 0;
+  const bozze = stessa ? leggiBozze() : null;
   vistaPrec = vista;
+  // Cantiere aperto che non esiste piu': si torna alla lista. Prima
+  // renderPrjDetail() ridisegnava dentro il disegno e lasciava lo schermo bianco.
+  if(S.selPrj && !S.projects.some(p=>p.id===S.selPrj)) S.selPrj=null;
   let html;
   if(!S.account)                 html = renderOnboarding();
   else if(S.sostituzione)        html = renderSostituzione();
@@ -413,13 +467,20 @@ function render(){
     </div>
     ${S.showNewPrj?renderNewPrjModal():''}
     ${S.showSquadra?renderSquadraModal():''}`;
-  app.innerHTML = html + (S.lightbox?renderVisore():'') + (S.msg?renderAvviso():'');
+  // Togliendo il campo dove c'e' il cursore il telefono fa scattare "uscita dal
+  // campo": il segnale serve a non prenderla per un'uscita vera (vedi salvaFase).
+  ridisegnando = true;
+  try{ app.innerHTML = html + (S.lightbox?renderVisore():'') + (S.msg?renderAvviso():''); }
+  finally{ ridisegnando = false; }
 
   const dopo = document.querySelector('[data-scorre]');
   if(dopo){
     if(quota) dopo.scrollTop = quota;
     attaccaTiro(dopo);
   }
+  if(bozze) rimettiBozze(bozze);
+  segnaCampoErrore();
+  preparaModuli();
 }
 
 /* ── TIRA GIU' PER RICARICARE ────────────────────────────────────────────
@@ -472,9 +533,15 @@ function segnaleTiro(d, parte){
   if(parte){ pallino.textContent='↻'; pallino.classList.add('pulse'); }
 }
 
+// Nel Taccuino e nelle note del cantiere la barra per scrivere sta in basso, e
+// l'avviso ci finiva sopra per 3 secondi: li' va in alto. Non ferma i tocchi,
+// cosi' non blocca nemmeno per un attimo i bottoni che stanno sotto.
 function renderAvviso(){
   const c = S.msg.tipo==='ko' ? '#ef4444' : '#22c55e';
-  return `<div class="su" style="position:fixed;left:1rem;right:1rem;bottom:6.5rem;z-index:200;background:var(--sup);border:1px solid ${c};border-radius:1.25rem;padding:1rem 1.25rem;display:flex;gap:.75rem;align-items:center;box-shadow:0 10px 40px rgba(0,0,0,.6)">
+  const v = chiaveVista();
+  const barraInBasso = v==='scheda:taccuino' || (v.startsWith('cantiere:') && S.prjTab==='note');
+  const dove = barraInBasso ? 'top:calc(1rem + env(safe-area-inset-top))' : 'bottom:6.5rem';
+  return `<div class="su" style="position:fixed;left:1rem;right:1rem;${dove};z-index:200;pointer-events:none;background:var(--sup);border:1px solid ${c};border-radius:1.25rem;padding:1rem 1.25rem;display:flex;gap:.75rem;align-items:center;box-shadow:0 10px 40px rgba(0,0,0,.6)">
     <span style="font-size:1.1rem">${S.msg.tipo==='ko'?'⚠️':'✅'}</span>
     <span style="font-size:.8rem;font-weight:600;color:var(--testo);line-height:1.4">${esc(S.msg.testo)}</span>
   </div>`;
@@ -510,7 +577,7 @@ function renderScelta(){
       <div style="height:1px;background:var(--bordo);margin:.5rem 0"></div>
       <button onclick="vai('accedi')" style="background:none;border:none;color:var(--t2);font-size:.8rem;font-weight:700;cursor:pointer;padding:.5rem">Ho già un account — <span style="color:var(--acc)">Accedi</span></button>
     </div>
-    <div style="max-width:22rem;background:rgba(24,24,27,.6);border:1px solid var(--bordo);border-radius:1.25rem;padding:1rem;display:flex;gap:.75rem">
+    <div style="max-width:22rem;background:color-mix(in srgb,var(--sup) 60%,transparent);border:1px solid var(--bordo);border-radius:1.25rem;padding:1rem;display:flex;gap:.75rem">
       <span style="font-size:1rem">💡</span>
       <p style="font-size:.7rem;color:var(--t2);line-height:1.5">
         <b style="color:var(--t1)">Il capo</b> registra l'azienda e ottiene un codice.<br>
@@ -532,14 +599,24 @@ function intestazione(titolo, sotto){
     </div>`;
 }
 
+// Tasto Mostra sulla password: coi guanti si sbaglia una lettera e coi puntini
+// non la vedi. Lo stato sta in S, cosi' un ridisegno (es. un avviso) non la
+// rinasconde; il tocco non toglie il cursore dal campo (preventDefault).
+function campoPwd(id, segnaposto, auto){
+  return `<div style="position:relative">
+    <input id="${id}" type="${S.vediPwd?'text':'password'}" autocomplete="${auto}" autocapitalize="off" autocorrect="off" spellcheck="false" style="${sInput};padding-right:5.5rem" placeholder="${segnaposto}">
+    <button type="button" onpointerdown="event.preventDefault()" onclick="S.vediPwd=!S.vediPwd;render()" style="position:absolute;right:.35rem;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--t2);font-size:.6rem;font-weight:900;text-transform:uppercase;letter-spacing:.1em;padding:.8rem .65rem;cursor:pointer">${S.vediPwd?'Nascondi':'Mostra'}</button>
+  </div>`;
+}
+
 function renderRegAzienda(){
   return `
     ${intestazione('Registra Azienda','Due passi: l\'azienda e il titolare')}
 
     <!-- ① L'AZIENDA -->
-    <div style="width:100%;max-width:22rem;display:flex;flex-direction:column;gap:1rem">
+    <div data-modulo="creaAzienda" style="width:100%;max-width:22rem;display:flex;flex-direction:column;gap:1rem">
       <div style="display:flex;align-items:center;gap:.6rem">
-        <span style="width:1.5rem;height:1.5rem;border-radius:50%;background:var(--acc);color:var(--bg);font-size:.7rem;font-weight:900;display:flex;align-items:center;justify-content:center">1</span>
+        <span style="width:1.5rem;height:1.5rem;border-radius:50%;background:var(--acc);color:var(--acc-su);font-size:.7rem;font-weight:900;display:flex;align-items:center;justify-content:center">1</span>
         <p style="${sSot};color:var(--acc)">L'azienda</p>
       </div>
       <div><label style="${sLabel}">Nome dell'azienda</label>
@@ -552,7 +629,7 @@ function renderRegAzienda(){
 
       <!-- ② IL TITOLARE -->
       <div style="display:flex;align-items:center;gap:.6rem">
-        <span style="width:1.5rem;height:1.5rem;border-radius:50%;background:var(--acc);color:var(--bg);font-size:.7rem;font-weight:900;display:flex;align-items:center;justify-content:center">2</span>
+        <span style="width:1.5rem;height:1.5rem;border-radius:50%;background:var(--acc);color:var(--acc-su);font-size:.7rem;font-weight:900;display:flex;align-items:center;justify-content:center">2</span>
         <p style="${sSot};color:var(--acc)">Registra il titolare</p>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem">
@@ -571,13 +648,13 @@ function renderRegAzienda(){
           <button onclick="emailTitolare(true)" style="flex:1;background:${S.reg.mailDiversa?'var(--acc)':'var(--bordo)'};color:${S.reg.mailDiversa?'var(--acc-su)':'var(--t1)'};border:none;border-radius:.9rem;padding:.75rem .5rem;font-size:.62rem;font-weight:900;text-transform:uppercase;cursor:pointer;line-height:1.3">Usa un'altra<br>email</button>
         </div>
         ${S.reg.mailDiversa
-          ? `<input id="r-mailtit" type="email" inputmode="email" style="${sInput}" placeholder="es. mario.rossi@gmail.com" value="${esc(S.reg.mailTit||'')}">
+          ? `<input id="r-mailtit" type="email" inputmode="email" autocomplete="email" style="${sInput}" placeholder="es. mario.rossi@gmail.com" value="${esc(S.reg.mailTit||'')}">
              <p style="font-size:.65rem;color:var(--t3);margin-top:.4rem;line-height:1.4">Entrerai nell'app con questa. Va confermata anche lei.</p>`
           : `<p style="font-size:.65rem;color:var(--t3);line-height:1.4;margin-top:.4rem">Entrerai nell'app con l'email dell'azienda scritta qui sopra.</p>`}
       </div>
 
       <div><label style="${sLabel}">Password</label>
-        <input id="r-pwd" type="password" autocomplete="new-password" style="${sInput}" placeholder="almeno 8 caratteri"></div>
+        ${campoPwd('r-pwd','almeno 8 caratteri','new-password')}</div>
 
       <button onclick="creaAzienda()" style="${sBtn};margin-top:.75rem">Crea l'azienda</button>
     </div>
@@ -599,10 +676,10 @@ function renderConfermaAzienda(){
     <div style="${sCard};width:100%;max-width:22rem;background:rgba(var(--acc-rgb),.07);border-color:rgba(var(--acc-rgb),.3)">
       <p style="${sSot};margin-bottom:.5rem">Anteprima locale — il codice è</p>
       <p class="fd" style="font-size:2rem;font-weight:900;letter-spacing:.3em;color:var(--acc);text-align:center">${S.reg.codiceEmail}</p>
-      <p style="font-size:.65rem;color:var(--t3);text-align:center;margin-top:.5rem">Col server attivo arriva per email e scade in 10 minuti</p>
+      <p style="font-size:.65rem;color:var(--t3);text-align:center;margin-top:.5rem">Col server attivo arriva per email · scade in 10 minuti</p>
     </div>
-    <div style="width:100%;max-width:22rem;display:flex;flex-direction:column;gap:1rem">
-      <input id="conf-otp" inputmode="numeric" maxlength="6" style="${sInput};text-align:center;font-size:1.5rem;letter-spacing:.4em;font-weight:900" placeholder="------">
+    <div data-modulo="confermaAzienda" style="width:100%;max-width:22rem;display:flex;flex-direction:column;gap:1rem">
+      <input id="conf-otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" style="${sInput};text-align:center;font-size:1.5rem;letter-spacing:.4em;font-weight:900" placeholder="------">
       <button onclick="confermaAzienda()" style="${sBtn}">Conferma e crea l'azienda</button>
       <p style="font-size:.7rem;color:var(--t3);text-align:center">Tentativi rimasti: ${3-(S.reg.tentativi||0)}</p>
       <button onclick="vai('azienda')" style="background:none;border:none;color:var(--t3);font-size:.75rem;font-weight:700;cursor:pointer">Correggi i dati</button>
@@ -612,20 +689,20 @@ function renderConfermaAzienda(){
 function renderRegOperatore(){
   return `
     ${intestazione('Registra Operatore','Entri nella squadra con il codice')}
-    <div style="width:100%;max-width:22rem;display:flex;flex-direction:column;gap:1rem">
+    <div data-modulo="entraInAzienda" style="width:100%;max-width:22rem;display:flex;flex-direction:column;gap:1rem">
       <div><label style="${sLabel}">Codice azienda</label>
-        <input id="o-cod" style="${sInput};text-transform:uppercase;letter-spacing:.12em;font-weight:900;text-align:center;font-size:1rem" placeholder="RIG-XXXXXXXX" maxlength="12"></div>
+        <input id="o-cod" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" style="${sInput};text-transform:uppercase;letter-spacing:.12em;font-weight:900;text-align:center;font-size:1rem" placeholder="RIG-XXXXXXXX" maxlength="20"></div>
       <div><label style="${sLabel}">Nome e cognome</label>
         <input id="o-nome" style="${sInput}" placeholder="es. Luigi Bianchi"></div>
       <div><label style="${sLabel}">Ruolo in squadra</label>
         <input id="o-ruolo" style="${sInput}" placeholder="es. Operatore su fune"></div>
       <div><label style="${sLabel}">Email</label>
-        <input id="o-mail" type="email" style="${sInput}" placeholder="la tua email"></div>
+        <input id="o-mail" type="email" inputmode="email" autocomplete="email" style="${sInput}" placeholder="la tua email"></div>
       <div><label style="${sLabel}">Password</label>
-        <input id="o-pwd" type="password" style="${sInput}" placeholder="almeno 8 caratteri"></div>
+        ${campoPwd('o-pwd','almeno 8 caratteri','new-password')}</div>
       <button onclick="entraInAzienda()" style="${sBtn};margin-top:.5rem">Chiedi di entrare</button>
     </div>
-    <div style="max-width:22rem;background:rgba(24,24,27,.6);border:1px solid var(--bordo);border-radius:1.25rem;padding:1rem">
+    <div style="max-width:22rem;background:color-mix(in srgb,var(--sup) 60%,transparent);border:1px solid var(--bordo);border-radius:1.25rem;padding:1rem">
       <p style="font-size:.7rem;color:var(--t2);line-height:1.5">La richiesta resta <b style="color:var(--t1)">in attesa</b> finché qualcuno della squadra non ti approva. Riceverai l'accesso appena succede.</p>
     </div>`;
 }
@@ -633,16 +710,93 @@ function renderRegOperatore(){
 function renderAccedi(){
   return `
     ${intestazione('Accedi','Rientra nel tuo account')}
-    <div style="width:100%;max-width:22rem;display:flex;flex-direction:column;gap:1rem">
-      <div><label style="${sLabel}">Email</label><input id="a-mail" type="email" style="${sInput}" placeholder="la tua email"></div>
-      <div><label style="${sLabel}">Password</label><input id="a-pwd" type="password" style="${sInput}" placeholder="password"></div>
+    <div data-modulo="accedi" style="width:100%;max-width:22rem;display:flex;flex-direction:column;gap:1rem">
+      <div><label style="${sLabel}">Email</label><input id="a-mail" type="email" inputmode="email" autocomplete="username" style="${sInput}" placeholder="la tua email"></div>
+      <div><label style="${sLabel}">Password</label>${campoPwd('a-pwd','password','current-password')}</div>
       <button onclick="accedi()" style="${sBtn};margin-top:.5rem">Entra</button>
     </div>`;
 }
 
-function vai(s){ S.schermata=s; render(); }
+// Uscendo dalla conferma dell'email (indietro, «Correggi i dati», un altro
+// modulo) la registrazione in sospeso non va piu' ripresa alla riapertura.
+function vai(s){ if(s!=='conferma-azienda') togliBozzaReg(); S.campoErr=null; S.vediPwd=false; S.schermata=s; render(); }
 
 const valida = m => /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(m);
+// "Mario@Gmail.com" e "mario@gmail.com" sono la stessa casella: il telefono
+// spesso mette la maiuscola da solo alla prima lettera.
+const stessaEmail = (a,b) => String(a||'').toLowerCase()===String(b||'').toLowerCase();
+// "Luigi   Bianchi" o un nome incollato con spazi doppi: uno spazio solo.
+const pulisci = s => String(s||'').replace(/\s+/g,' ').trim();
+
+// ── ERRORI NEI MODULI ──────────────────────────────────────────
+// Prima c'era solo l'avviso, e in un modulo lungo non si capiva quale riga
+// correggere. Ora il campo sbagliato diventa rosso e prende il cursore; il
+// rosso se ne va appena ci si riscrive dentro.
+function erroreCampo(id, testo){
+  S.campoErr=id;
+  avviso(testo,'ko');
+  document.getElementById(id)?.focus();
+}
+function segnaCampoErrore(){
+  const el=S.campoErr && document.getElementById(S.campoErr);
+  if(!el) return;
+  el.classList.add('campo-errore'); el.setAttribute('aria-invalid','true');
+  el.addEventListener('input',()=>{ S.campoErr=null; el.classList.remove('campo-errore'); el.removeAttribute('aria-invalid'); },{once:true});
+}
+
+// Invio sulla tastiera: porta al campo dopo, e sull'ultimo invia il modulo come
+// il bottone. Il tasto della tastiera mostra "avanti" o "vai" di conseguenza.
+const campiModulo = m => [...m.querySelectorAll('input:not([type=file])')].filter(x=>x.offsetParent!==null);
+function preparaModuli(){
+  document.querySelectorAll('#app [data-modulo]').forEach(m=>{
+    const campi=campiModulo(m);
+    campi.forEach((c,i)=>{ c.enterKeyHint = i<campi.length-1 ? 'next' : 'go'; });
+  });
+}
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Enter' || e.isComposing || e.target.tagName!=='INPUT') return;
+  const m=e.target.closest('[data-modulo]'); if(!m) return;
+  e.preventDefault();
+  const campi=campiModulo(m), dopo=campi[campi.indexOf(e.target)+1];
+  if(dopo) dopo.focus(); else window[m.dataset.modulo]();
+});
+
+// ── REGISTRAZIONE LASCIATA A META' ─────────────────────────────
+// Chi andava a leggere l'email (o il telefono ricaricava la pagina) tornava
+// alla schermata iniziale e rifaceva tutto il modulo. Ora i dati e il codice
+// in attesa restano da parte per i 10 minuti in cui vale il codice. La
+// password in chiaro no: solo la sua impronta (hash), come in credenziali.
+const BOZZA_REG='rig_bozza_reg';
+const DURATA_CODICE=10*60*1000;
+function salvaBozzaReg(){ try{ localStorage.setItem(BOZZA_REG,JSON.stringify(S.reg)); }catch{} }
+function togliBozzaReg(){ try{ localStorage.removeItem(BOZZA_REG); }catch{} }
+// All'avvio: riprende la conferma se il codice vale ancora. Vero = ce n'era
+// una ma e' scaduta (si riparte puliti e lo si dice).
+function riprendiBozzaReg(){
+  let b=null; try{ b=JSON.parse(localStorage.getItem(BOZZA_REG)); }catch{}
+  if(!b) return false;
+  if(!S.account && b.codiceEmail && b.scade>Date.now()){ S.reg=b; S.schermata='conferma-azienda'; return false; }
+  togliBozzaReg();
+  return !S.account;
+}
+
+// ── CODICE AZIENDA ─────────────────────────────────────────────
+// Il codice si accetta come lo scrive la gente: minuscole, spazi, trattino
+// mancante. Prima "RIG-MRNF5H4" (un carattere in meno) rispondeva "su questo
+// dispositivo non c'e' nessuna azienda", e si cercava il guasto altrove.
+const soloCodice = s => String(s||'').toUpperCase().replace(/[\s\-–—_.]/g,'');
+// Cosa c'e' che non va nella forma del codice ('' = la forma e' giusta).
+function erroreCodice(scritto){
+  const c=soloCodice(scritto);
+  if(!c) return 'Serve il codice azienda';
+  if(!c.startsWith('RIG')) return 'Il codice azienda comincia con RIG- (es. RIG-AB23CD45)';
+  const resto=c.slice(3);
+  if(resto.length!==8) return `Dopo RIG- vanno 8 caratteri: ne hai scritti ${resto.length}. Ricontrolla il codice`;
+  const strani=[...resto].filter(x=>!ALFABETO_CODICE.includes(x));
+  if(strani.some(x=>'OI01'.includes(x))) return 'Nei codici non ci sono O, I, 0 e 1 (si confondono): ricontrolla quelle lettere';
+  if(strani.length) return `Nel codice c'è un carattere che non va: «${strani[0]}»`;
+  return '';
+}
 
 // Tiene quello che il titolare ha gia' scritto quando cambia il tipo di email,
 // altrimenti il modulo si svuota sotto le dita.
@@ -654,35 +808,47 @@ function emailTitolare(diversa){
 }
 
 function creaAzienda(){
-  const az=val('r-az'), mail=val('r-mail'), nome=val('r-nome'), cog=val('r-cog'), ruolo=val('r-ruolo'), pwd=val('r-pwd');
+  const az=pulisci(val('r-az')), mail=val('r-mail'), nome=pulisci(val('r-nome')), cog=pulisci(val('r-cog')), ruolo=pulisci(val('r-ruolo')), pwd=val('r-pwd');
   const mailTit = S.reg.mailDiversa ? val('r-mailtit') : mail;
-  if(!az) return avviso('Scrivi il nome dell\'azienda','ko');
-  if(!valida(mail)) return avviso('Email dell\'azienda non valida','ko');
-  if(!nome) return avviso('Scrivi il nome del titolare','ko');
-  if(!cog)  return avviso('Scrivi il cognome del titolare','ko');
-  if(S.reg.mailDiversa && !valida(mailTit)) return avviso('Email del titolare non valida','ko');
-  if(pwd.length<8) return avviso('La password deve avere almeno 8 caratteri','ko');
+  if(!az) return erroreCampo('r-az','Scrivi il nome dell\'azienda');
+  if(!valida(mail)) return erroreCampo('r-mail','Email dell\'azienda non valida');
+  if(!nome) return erroreCampo('r-nome','Scrivi il nome del titolare');
+  if(!cog)  return erroreCampo('r-cog','Scrivi il cognome del titolare');
+  if(S.reg.mailDiversa && !valida(mailTit)) return erroreCampo('r-mailtit','Email del titolare non valida');
+  if(pwd.length<8) return erroreCampo('r-pwd','La password deve avere almeno 8 caratteri');
   // I dati restano in sospeso finche' l'email non e' confermata.
-  S.reg={...S.reg,az,mail,mailTit,nome,cog,ruolo:ruolo||'Titolare',pwd,codiceEmail:codiceOTP(),tentativi:0};
-  S.schermata='conferma-azienda';
-  render();
+  S.reg={...S.reg,az,mail,mailTit,nome,cog,ruolo:ruolo||'Titolare',pwdHash:hash(pwd),codiceEmail:codiceOTP(),tentativi:0,scade:Date.now()+DURATA_CODICE};
+  salvaBozzaReg();
+  vai('conferma-azienda');
 }
 
 function confermaAzienda(){
+  // Scaduto restando su questa schermata: si torna al modulo coi dati gia'
+  // scritti, basta la password per avere un codice nuovo.
+  if(!(S.reg.scade>Date.now())){
+    S.reg={...S.reg,codiceEmail:null,tentativi:0};
+    vai('azienda');
+    return erroreCampo('r-pwd','Il codice è scaduto: riscrivi la password e tocca «Crea l\'azienda» per averne uno nuovo');
+  }
   const inserito=val('conf-otp');
   if(inserito!==S.reg.codiceEmail){
     S.reg.tentativi=(S.reg.tentativi||0)+1;
-    if(S.reg.tentativi>=3){ S.reg={}; S.schermata='azienda'; render(); return avviso('Troppi tentativi. Ricomincia la registrazione.','ko'); }
-    render(); return avviso('Codice sbagliato','ko');
+    if(S.reg.tentativi>=3){ togliBozzaReg(); S.reg={}; S.schermata='azienda'; render(); return avviso('Troppi tentativi. Ricomincia la registrazione.','ko'); }
+    salvaBozzaReg();
+    // Il codice sbagliato esce dal campo: si riscrive da capo, senza
+    // cancellare cifra per cifra. Il ridisegno lo lascia vuoto (leggiBozze).
+    const campo=document.getElementById('conf-otp'); if(campo) campo.value='';
+    return erroreCampo('conf-otp','Codice sbagliato');
   }
+  togliBozzaReg();
   const r=S.reg;
   const mailTit = r.mailTit || r.mail;
   save('azienda',{nome:r.az,email:r.mail,emailConfermata:true,codice:codiceAzienda(),
     creata:new Date().toISOString(),approvaTutti:true,tema:{...TEMA_BASE},omino:{...OMINO_BASE}});
-  const acc={id:db.id(),nome:r.nome,cognome:r.cog,email:mailTit,pwd:hash(r.pwd),tipo:'capo',ruolo:r.ruolo,qualifiche:'',photo64:'',stato:'attivo'};
+  const acc={id:db.id(),nome:r.nome,cognome:r.cog,email:mailTit,pwd:r.pwdHash,tipo:'capo',ruolo:r.ruolo,qualifiche:'',photo64:'',stato:'attivo'};
   save('account',acc);              // il titolare entra gia' loggato
   save('membri',[{...acc,pwd:undefined}]);
-  save('credenziali',{...S.credenziali,[mailTit]:hash(r.pwd)});
+  save('credenziali',{...S.credenziali,[mailTit]:r.pwdHash});
   registraDispositivo();
   addTimeline(`Ha creato l'azienda ${r.az}`,'SUCCESS');
   S.reg={}; S.schermata='scelta';
@@ -691,13 +857,21 @@ function confermaAzienda(){
 }
 
 function entraInAzienda(){
-  const cod=val('o-cod').toUpperCase(), nome=val('o-nome'), ruolo=val('o-ruolo'), mail=val('o-mail'), pwd=val('o-pwd');
-  if(!cod) return avviso('Serve il codice azienda','ko');
-  if(!S.azienda) return avviso('Su questo dispositivo non c\'è nessuna azienda. In anteprima locale devi prima registrarne una.','ko');
-  if(cod!==S.azienda.codice) return avviso('Codice azienda sbagliato','ko');
-  if(!nome) return avviso('Scrivi il tuo nome','ko');
-  if(!mail.includes('@')) return avviso('Email non valida','ko');
-  if(pwd.length<8) return avviso('La password deve avere almeno 8 caratteri','ko');
+  const cod=val('o-cod'), nome=pulisci(val('o-nome')), ruolo=pulisci(val('o-ruolo')), mail=val('o-mail'), pwd=val('o-pwd');
+  // Se combacia con l'azienda di questo dispositivo va bene comunque (anche un
+  // codice vecchio, d'altra forma); se no si dice cosa non va nel codice.
+  if(!S.azienda || soloCodice(cod)!==soloCodice(S.azienda.codice)){
+    const errore=erroreCodice(cod);
+    if(errore) return erroreCampo('o-cod',errore);
+    if(!S.azienda) return erroreCampo('o-cod','Il codice è scritto bene, ma su questo dispositivo non c\'è nessuna azienda. In anteprima locale devi prima registrarne una.');
+    return erroreCampo('o-cod','Codice azienda sbagliato: ricontrollalo con il titolare');
+  }
+  if(!nome) return erroreCampo('o-nome','Scrivi il tuo nome');
+  if(!valida(mail)) return erroreCampo('o-mail','Email non valida');
+  // Un'email gia' usata non si puo' riusare: prima chi si registrava con l'email
+  // del titolare gli sovrascriveva la password e si prendeva il suo account.
+  if(S.membri.some(x=>stessaEmail(x.email,mail))) return erroreCampo('o-mail','Questa email è già registrata: usa Accedi');
+  if(pwd.length<8) return erroreCampo('o-pwd','La password deve avere almeno 8 caratteri');
   const [n,...r]=nome.split(' ');
   const acc={id:db.id(),nome:n,cognome:r.join(' '),email:mail,pwd:hash(pwd),tipo:'operatore',ruolo:ruolo||'Operatore',qualifiche:'',photo64:'',stato:'attesa'};
   save('account',acc);
@@ -709,9 +883,11 @@ function entraInAzienda(){
 
 function accedi(){
   const mail=val('a-mail'), pwd=val('a-pwd');
-  const m=S.membri.find(x=>x.email===mail);
-  if(!m) return avviso('Nessun account con questa email su questo dispositivo','ko');
-  if(S.credenziali[mail] && S.credenziali[mail]!==hash(pwd)) return avviso('Password sbagliata','ko');
+  const m=S.membri.find(x=>stessaEmail(x.email,mail));
+  if(!m) return erroreCampo('a-mail','Nessun account con questa email su questo dispositivo');
+  // Senza password salvata non si entra: prima, in quel caso, la porta era aperta.
+  const pwdSalvata=S.credenziali[m.email];
+  if(!pwdSalvata || pwdSalvata!==hash(pwd)) return erroreCampo('a-pwd','Password sbagliata');
   save('account',{...m,pwd:hash(pwd)});
   if(!verificaDispositivo()) return;
   render();
@@ -808,7 +984,7 @@ function renderSostituzione(){
             <span style="color:var(--t4);font-size:1.25rem">›</span>
           </button>`).join('')}
       </div>
-      <div style="max-width:21rem;background:rgba(24,24,27,.6);border:1px solid var(--bordo);border-radius:1.25rem;padding:1rem">
+      <div style="max-width:21rem;background:color-mix(in srgb,var(--sup) 60%,transparent);border:1px solid var(--bordo);border-radius:1.25rem;padding:1rem">
         <p style="font-size:.7rem;color:var(--t2);line-height:1.5">Il dispositivo che sostituisci viene <b style="color:var(--t1)">scollegato subito</b>. Se il vecchio telefono è stato rubato, chi ce l'ha in mano perde l'accesso nello stesso istante.</p>
       </div>
       <button onclick="S.sostituzione=null;esci()" style="background:none;border:none;color:var(--t3);font-size:.75rem;font-weight:700;cursor:pointer">Annulla</button>`;
@@ -875,7 +1051,7 @@ function renderPagina(){
 function renderNav(){
   const t=[{id:'home',l:'Home'},{id:'magazzino',l:'Magazzino'},{id:'cantieri',l:'Cantieri'},{id:'taccuino',l:'Taccuino'},{id:'profilo',l:'Profilo'}];
   const attesa=S.membri.filter(m=>m.stato==='attesa').length;
-  return `<nav style="position:fixed;bottom:0;left:0;right:0;background:rgba(24,24,27,.9);backdrop-filter:blur(14px);border-top:1px solid var(--bordo);display:flex;justify-content:space-around;padding:8px 0 calc(8px + env(safe-area-inset-bottom));z-index:50">
+  return `<nav style="position:fixed;bottom:0;left:0;right:0;background:color-mix(in srgb,var(--sup) 90%,transparent);backdrop-filter:blur(14px);border-top:1px solid var(--bordo);display:flex;justify-content:space-around;padding:8px 0 calc(8px + env(safe-area-inset-bottom));z-index:50">
     ${t.map(x=>`<button onclick="nav('${x.id}')" style="position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:none;cursor:pointer;padding:4px 10px;color:${S.tab===x.id?'var(--acc)':'var(--t2)'}">
       <svg width="21" height="21" viewBox="0 0 48 48" style="display:block;opacity:${S.tab===x.id?'1':'.5'}" aria-hidden="true"><use href="#ic-${x.id}"/></svg>
       <span style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.08em">${x.l}</span>
@@ -909,7 +1085,7 @@ function renderHome(){
     <section>
       <p style="${sSot};margin-bottom:.75rem">Focus di Giornata</p>
       <div style="${sCard};padding:1.5rem">
-        <textarea oninput="db.set('briefing',this.value);S.briefing=this.value" placeholder="Qual è la priorità di oggi?"
+        <textarea id="briefing" oninput="db.set('briefing',this.value);S.briefing=this.value" placeholder="Qual è la priorità di oggi?"
           style="width:100%;background:transparent;border:none;font-size:.9rem;line-height:1.6;color:var(--testo);font-style:italic;resize:none;min-height:70px">${esc(S.briefing)}</textarea>
       </div>
     </section>
@@ -935,7 +1111,7 @@ function renderHome(){
         <div style="flex:1;min-width:0">
           <div style="display:flex;justify-content:space-between;gap:.5rem">
             <span style="font-size:.75rem;font-weight:900">${esc(e.userName)}</span>
-            <span style="font-size:.65rem;color:var(--t3);font-weight:700;flex-shrink:0">${fmtTime(e.timestamp)}</span>
+            <span style="font-size:.65rem;color:var(--t3);font-weight:700;flex-shrink:0">${fmtQuando(e.timestamp)}</span>
           </div>
           <p style="font-size:.72rem;color:var(--t2);line-height:1.45;margin-top:.2rem">${esc(e.details)}</p>
         </div>
@@ -961,7 +1137,7 @@ function renderSquadraModal(){
   </div>`;
 }
 function cardMembro(m,inAttesa){
-  return `<div style="background:rgba(39,39,42,.5);padding:.9rem;border-radius:1rem;border:1px solid ${inAttesa?'rgba(var(--acc-rgb),.3)':'rgba(63,63,70,.5)'}">
+  return `<div style="background:color-mix(in srgb,var(--bordo) 50%,transparent);padding:.9rem;border-radius:1rem;border:1px solid ${inAttesa?'rgba(var(--acc-rgb),.3)':'var(--bordo)'}">
     <div style="display:flex;align-items:center;gap:.9rem">
       <div style="width:2.5rem;height:2.5rem;border-radius:50%;overflow:hidden;background:var(--bordo);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-weight:900;color:var(--acc);font-size:.8rem">
         ${m.photo64?`<img src="${m.photo64}" style="width:100%;height:100%;object-fit:cover">`:iniz(m.nome+' '+m.cognome)}
@@ -972,7 +1148,7 @@ function cardMembro(m,inAttesa){
       </div>
     </div>
     ${inAttesa?`<div style="display:flex;gap:.4rem;margin-top:.75rem">
-      <button onclick="decidi('${m.id}','attivo')" style="flex:1;background:var(--acc);color:var(--bg);border:none;border-radius:.75rem;padding:.6rem;font-size:.65rem;font-weight:900;text-transform:uppercase;cursor:pointer">Approva</button>
+      <button onclick="decidi('${m.id}','attivo')" style="flex:1;background:var(--acc);color:var(--acc-su);border:none;border-radius:.75rem;padding:.6rem;font-size:.65rem;font-weight:900;text-transform:uppercase;cursor:pointer">Approva</button>
       <button onclick="decidi('${m.id}','rifiutato')" style="flex:1;background:var(--bordo);color:var(--t1);border:none;border-radius:.75rem;padding:.6rem;font-size:.65rem;font-weight:900;text-transform:uppercase;cursor:pointer">Rifiuta</button>
       <button onclick="S.showSquadra=false;render();avviso('Lasciato in attesa')" style="flex:1;background:var(--bordo);color:var(--t2);border:none;border-radius:.75rem;padding:.6rem;font-size:.65rem;font-weight:900;text-transform:uppercase;cursor:pointer">Attendi</button>
     </div>`:''}
@@ -1030,15 +1206,15 @@ function renderMagazzino(){
           style="flex:1;background:transparent;border:none;font-size:.9rem;padding:0 .5rem;color:var(--testo)"
           onkeydown="if(event.key==='Enter')addMat()">
         <button onclick="S.showManageSugg=!S.showManageSugg;render()" title="La lista dei vostri materiali" style="width:2.1rem;height:2.1rem;border-radius:.6rem;border:1px solid var(--bordo);background:${S.showManageSugg?'var(--acc)':'var(--sup)'};color:${S.showManageSugg?'var(--acc-su)':'var(--t2)'};cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0">${I.lista}</button>
-        <button onclick="addMat()" style="background:var(--acc);color:var(--bg);padding:.7rem;border-radius:.7rem;border:none;cursor:pointer;display:flex;flex-shrink:0">${I.plus}</button>
+        <button onclick="addMat()" style="background:var(--acc);color:var(--acc-su);padding:.7rem;border-radius:.7rem;border:none;cursor:pointer;display:flex;flex-shrink:0">${I.plus}</button>
       </div>
       <div id="sugg-box" style="display:none;position:absolute;z-index:20;left:0;right:0;top:calc(100% + .5rem);background:var(--sup);border:1px solid var(--bordo);border-radius:1rem;overflow:hidden;max-height:12rem;overflow-y:auto"></div>
     </div>
 
     <div style="position:relative">
       <span style="position:absolute;left:1rem;top:50%;transform:translateY(-50%);color:var(--t3);pointer-events:none">${I.search}</span>
-      <input value="${esc(S.matSearch)}" oninput="S.matSearch=this.value;render()" placeholder="Cerca materiali..."
-        style="width:100%;background:rgba(24,24,27,.5);border:1px solid var(--bordo);border-radius:1rem;padding:.75rem 1rem .75rem 3rem;font-size:.85rem;color:var(--testo)">
+      <input id="mat-cerca" value="${esc(S.matSearch)}" oninput="cercaMat(this.value)" placeholder="Cerca materiali..."
+        style="width:100%;background:var(--sup);border:1px solid var(--bordo);border-radius:1rem;padding:.75rem 1rem .75rem 3rem;font-size:.85rem;color:var(--testo)">
     </div>
 
     <div style="display:flex;flex-direction:column;gap:.9rem">
@@ -1061,7 +1237,7 @@ function renderMagazzino(){
               <button onclick="delMat('${m.id}')" style="padding:.5rem;border-radius:.7rem;border:none;cursor:pointer;display:flex;background:var(--bordo);color:var(--t3)">${I.trash}</button>
             </div>
           </div>
-          <div style="display:flex;align-items:center;background:rgba(9,9,11,.6);padding:.4rem;border-radius:1rem;border:1px solid rgba(39,39,42,.6)">
+          <div style="display:flex;align-items:center;background:color-mix(in srgb,var(--bg) 60%,transparent);padding:.4rem;border-radius:1rem;border:1px solid var(--bordo)">
             <button onclick="qta('${m.id}',-1)" style="padding:.5rem;color:var(--t2);background:none;border:none;cursor:pointer;display:flex">${I.minus}</button>
             <span style="width:2.75rem;text-align:center;font-size:1.2rem;font-weight:900;color:var(--acc)">${m.qta}</span>
             <button onclick="qta('${m.id}',1)" style="padding:.5rem;color:var(--t2);background:none;border:none;cursor:pointer;display:flex">${I.plus}</button>
@@ -1084,6 +1260,8 @@ function updSugg(){
   el.style.display='block';
   el.innerHTML=m.map(s=>`<button type="button" onclick="pickSugg(${JSON.stringify(s).replace(/"/g,'&quot;')})" style="width:100%;text-align:left;padding:.75rem 1rem;font-size:.75rem;font-weight:700;color:var(--t1);background:none;border:none;border-bottom:1px solid var(--bordo);cursor:pointer">${esc(s)}</button>`).join('');
 }
+// Il cursore nel campo di ricerca lo rimette render() (vedi leggiBozze).
+function cercaMat(v){ S.matSearch=v; render(); }
 const hideSugg=()=>{const el=document.getElementById('sugg-box');if(el)el.style.display='none';};
 function pickSugg(v){ S.newMat=v; const i=document.getElementById('mat-in'); if(i)i.value=v; hideSugg(); }
 // Prima dipendeva solo dal tasto Invio e su molte tastiere del telefono
@@ -1110,8 +1288,13 @@ function daSugg(i){
 function addMat(){
   const nome=(document.getElementById('mat-in')?.value||S.newMat).trim();
   if(!nome) return avviso('Scrivi il nome del materiale','ko');
+  // Stesso controllo della lista: due righe "Moschettone" con quantita' diverse
+  // non dicono piu' quanti moschettoni ci sono davvero.
+  if(S.materials.some(m=>m.nome.toLowerCase()===nome.toLowerCase())) return avviso(`${nome} è già in magazzino`,'ko');
   save('materials',[...S.materials,{id:db.id(),nome,qta:0,allarme:false,agg:new Date().toISOString()}]);
-  S.newMat=''; render();
+  // Il campo si svuota prima del ridisegno, se no render() rimetterebbe il testo.
+  S.newMat=''; const i=document.getElementById('mat-in'); if(i) i.value='';
+  render();
 }
 function qta(id,d){
   save('materials',S.materials.map(m=>{
@@ -1132,7 +1315,7 @@ function renderCantieri(){
   return `<div class="su" style="padding:1.5rem;display:flex;flex-direction:column;gap:1.25rem">
     <header style="display:flex;justify-content:space-between;align-items:center">
       <div><h1 class="fd" style="${sTit}">Cantieri</h1><p style="${sSot}">Archivio e gestione lavori</p></div>
-      <button onclick="apriNuovo()" style="background:var(--acc);color:var(--bg);padding:.9rem;border-radius:1.25rem;border:none;cursor:pointer;display:flex;box-shadow:0 4px 20px rgba(var(--acc-rgb),.2)">${I.plus}</button>
+      <button onclick="apriNuovo()" style="background:var(--acc);color:var(--acc-su);padding:.9rem;border-radius:1.25rem;border:none;cursor:pointer;display:flex;box-shadow:0 4px 20px rgba(var(--acc-rgb),.2)">${I.plus}</button>
     </header>
     <div style="display:flex;flex-direction:column;gap:.9rem">
       ${S.projects.length===0?`<p style="text-align:center;color:var(--t4);font-size:.65rem;font-weight:700;text-transform:uppercase;letter-spacing:.15em;padding:2.5rem 0">Nessun cantiere — premi + per aggiungerne uno</p>`:''}
@@ -1205,8 +1388,9 @@ function cercaIndirizzo(v){
       const r=await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(v)}&limit=5`);
       S.addrSugg=await r.json();
     }catch{ S.addrSugg=[]; }
+    // Il cursore lo rimette render() dov'era: prima lo riportava a forza qui,
+    // anche se nel frattempo eri passato a scrivere in un altro campo.
     render();
-    const i=document.getElementById('np-addr'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); }
   },600);
 }
 function pickAddr(nome,lat,lng){ S.newPrj.addr=nome; S.newPrjCoords={lat:+lat,lng:+lng}; S.addrSugg=[]; render(); }
@@ -1229,7 +1413,7 @@ function renderPrjDetail(){
       </div>
       ${p.coord?`<a href="https://www.google.com/maps/search/?api=1&query=${p.coord.lat},${p.coord.lng}" target="_blank" rel="noopener" style="background:var(--sup);padding:.5rem;border-radius:.75rem;color:var(--t1);display:flex;flex-shrink:0">${I.map}</a>`:''}
     </header>
-    <nav style="display:flex;background:rgba(24,24,27,.3);padding:.4rem 1.5rem;border-bottom:1px solid var(--sup);flex-shrink:0">
+    <nav style="display:flex;background:color-mix(in srgb,var(--sup) 30%,transparent);padding:.4rem 1.5rem;border-bottom:1px solid var(--sup);flex-shrink:0">
       ${tabs.map(t=>`<button onclick="S.prjTab='${t.id}';render()" style="padding:.5rem 1rem;font-size:.68rem;font-weight:700;text-transform:uppercase;border:none;background:none;cursor:pointer;border-bottom:2px solid ${S.prjTab===t.id?'var(--acc)':'transparent'};color:${S.prjTab===t.id?'var(--acc)':'var(--t3)'}">${t.l}</button>`).join('')}
     </nav>
     <div data-scorre style="flex:1;overflow-y:auto;overscroll-behavior-y:contain;padding:1.5rem">
@@ -1239,7 +1423,7 @@ function renderPrjDetail(){
 }
 function prjInfo(p){
   return `<div style="display:flex;flex-direction:column;gap:1.5rem">
-    <div style="background:rgba(24,24,27,.5);border:1px solid var(--sup);padding:1rem;border-radius:1.25rem">
+    <div style="background:color-mix(in srgb,var(--sup) 50%,transparent);border:1px solid var(--sup);padding:1rem;border-radius:1.25rem">
       <p style="${sSot};color:var(--t4);margin-bottom:.25rem">Descrizione</p>
       <p style="font-size:.85rem;color:var(--testo);line-height:1.6;font-style:italic">${esc(p.descrizione||'Nessuna descrizione.')}</p>
     </div>
@@ -1248,14 +1432,14 @@ function prjInfo(p){
       <div style="display:flex;flex-direction:column;gap:.7rem">
         ${p.fasi.length===0?`<div style="text-align:center;padding:2.5rem;border:2px dashed var(--sup);border-radius:1.5rem;color:var(--t4);font-size:.65rem;font-weight:700;text-transform:uppercase;letter-spacing:.15em">Nessuna fase — aggiungila sotto</div>`:''}
         ${p.fasi.map(f=>`<div style="display:flex;align-items:center;gap:.9rem;background:var(--sup);padding:.9rem;border-radius:1rem;border:1px solid var(--bordo)">
-          <button onclick="toggleFase('${p.id}','${f.id}')" style="width:1.5rem;height:1.5rem;border-radius:50%;border:2px solid ${f.fatta?'var(--acc)':'var(--t4)'};background:${f.fatta?'var(--acc)':'transparent'};display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer;color:var(--bg)">${f.fatta?I.check:''}</button>
+          <button onclick="toggleFase('${p.id}','${f.id}')" style="width:1.5rem;height:1.5rem;border-radius:50%;border:2px solid ${f.fatta?'var(--acc)':'var(--t4)'};background:${f.fatta?'var(--acc)':'transparent'};display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer;color:var(--acc-su)">${f.fatta?I.check:''}</button>
           ${S.editMilId===f.id
-            ? `<input value="${esc(f.testo)}" style="flex:1;background:var(--bordo);border:none;border-radius:.5rem;padding:.3rem .5rem;font-size:.85rem;color:var(--testo)" onblur="salvaFase('${p.id}','${f.id}',this.value)" onkeydown="if(event.key==='Enter')salvaFase('${p.id}','${f.id}',this.value)">`
+            ? `<input id="fase-mod" value="${esc(f.testo)}" style="flex:1;background:var(--bordo);border:none;border-radius:.5rem;padding:.3rem .5rem;font-size:.85rem;color:var(--testo)" onblur="salvaFase('${p.id}','${f.id}',this.value)" onkeydown="if(event.key==='Enter')salvaFase('${p.id}','${f.id}',this.value)">`
             : `<span onclick="S.editMilId='${f.id}';render()" style="flex:1;font-size:.85rem;${f.fatta?'text-decoration:line-through;color:var(--t3)':'color:var(--testo)'};cursor:text">${esc(f.testo)}</span>`}
           <button onclick="delFase('${p.id}','${f.id}')" style="padding:.2rem;color:var(--t4);background:none;border:none;cursor:pointer;display:flex;flex-shrink:0">${I.trash}</button>
         </div>`).join('')}
-        <input placeholder="Aggiungi fase + Invio" style="width:100%;background:var(--sup);border:1px solid var(--bordo);border-radius:.75rem;padding:.75rem 1rem;font-size:.75rem;color:var(--testo)"
-          onkeydown="if(event.key==='Enter'&&this.value){addFase('${p.id}',this.value);this.value=''}">
+        <input id="fase-in" placeholder="Aggiungi fase + Invio" style="width:100%;background:var(--sup);border:1px solid var(--bordo);border-radius:.75rem;padding:.75rem 1rem;font-size:.75rem;color:var(--testo)"
+          onkeydown="if(event.key==='Enter'&&this.value.trim()){const v=this.value;this.value='';addFase('${p.id}',v)}">
       </div>
     </section>
   </div>`;
@@ -1265,14 +1449,14 @@ function prjNote(p){
   return `<div style="display:flex;flex-direction:column;gap:1rem;min-height:calc(100dvh - 240px)">
     ${n.length===0?`<div style="text-align:center;padding:2.5rem;color:var(--t4);display:flex;flex-direction:column;align-items:center;gap:1rem"><span style="font-size:2.5rem">📋</span><p style="${sSot}">Note del cantiere</p></div>`:''}
     ${n.map(m=>`<div style="max-width:88%;align-self:flex-end;display:flex;flex-direction:column;align-items:flex-end">
-      <div style="background:var(--acc);color:var(--bg);padding:.9rem 1rem;border-radius:1.25rem;border-top-right-radius:.25rem;font-size:.85rem;line-height:1.5;font-weight:500">${esc(m.testo)}</div>
-      <span style="font-size:.62rem;color:var(--t3);font-weight:700;margin-top:.3rem">${esc(m.autore)} · ${fmtTime(m.quando)}</span>
+      <div style="background:var(--acc);color:var(--acc-su);padding:.9rem 1rem;border-radius:1.25rem;border-top-right-radius:.25rem;font-size:.85rem;line-height:1.5;font-weight:500">${esc(m.testo)}</div>
+      <span style="font-size:.62rem;color:var(--t3);font-weight:700;margin-top:.3rem">${esc(m.autore)} · ${fmtQuando(m.quando)}</span>
     </div>`).join('')}
     <div style="position:sticky;bottom:0;padding-top:1rem;background:var(--bg)">
       <div style="display:flex;align-items:flex-end;gap:.5rem;background:var(--sup);border:1px solid var(--bordo);border-radius:1.75rem;padding:.25rem">
         <textarea id="pn-in" rows="1" placeholder="Scrivi una nota..." style="flex:1;background:transparent;border:none;font-size:.85rem;padding:.5rem 1rem;min-height:40px;max-height:7rem;resize:none;color:var(--testo)"
           onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();addNotaPrj('${p.id}')}"></textarea>
-        <button onclick="addNotaPrj('${p.id}')" style="background:var(--acc);color:var(--bg);padding:.7rem;border-radius:1.5rem;border:none;cursor:pointer;display:flex;margin:.25rem">${I.send}</button>
+        <button onclick="addNotaPrj('${p.id}')" style="background:var(--acc);color:var(--acc-su);padding:.7rem;border-radius:1.5rem;border:none;cursor:pointer;display:flex;margin:.25rem">${I.send}</button>
       </div>
     </div>
   </div>`;
@@ -1286,7 +1470,7 @@ function prjFoto(p){
         <p style="${sSot}">Foto del cantiere</p>
         <p style="font-size:.6rem;font-weight:700;color:var(--t4)">${f.length} foto · ${peso} KB · tocca per ingrandire</p>
       </div>
-      <label style="background:var(--acc);color:var(--bg);padding:.7rem;border-radius:1rem;cursor:pointer;display:flex">
+      <label style="background:var(--acc);color:var(--acc-su);padding:.7rem;border-radius:1rem;cursor:pointer;display:flex">
         ${I.plus}<input type="file" multiple accept="image/*" style="display:none" onchange="addFoto('${p.id}',this)">
       </label>
     </div>
@@ -1307,14 +1491,26 @@ function toggleFase(pid,fid){
   mapPrj(pid,p=>({...p,fasi:p.fasi.map(x=>x.id===fid?{...x,fatta:!x.fatta}:x)}));
   render();
 }
-function addFase(pid,testo){ mapPrj(pid,p=>({...p,fasi:[...p.fasi,{id:db.id(),testo,fatta:false}]})); render(); }
-function salvaFase(pid,fid,testo){ S.editMilId=null; mapPrj(pid,p=>({...p,fasi:p.fasi.map(x=>x.id===fid?{...x,testo}:x)})); render(); }
+// Una fase fatta solo di spazi non dice cosa c'e' da fare: non entra in lista.
+function addFase(pid,testo){
+  testo=String(testo||'').trim(); if(!testo) return;
+  mapPrj(pid,p=>({...p,fasi:[...p.fasi,{id:db.id(),testo,fatta:false}]})); render(); }
+// Se il testo viene cancellato tutto la fase tiene quello di prima: una fase
+// vuota resta in lista senza dire cosa c'e' da fare. Il controllo su editMilId
+// evita il doppio salvataggio (Invio e poi l'uscita dal campo). Durante un
+// ridisegno l'uscita non e' vera: il campo resta aperto col testo e il cursore.
+function salvaFase(pid,fid,testo){
+  if(ridisegnando || S.editMilId!==fid) return;
+  S.editMilId=null;
+  testo=String(testo||'').trim();
+  if(!testo){ render(); return; }
+  mapPrj(pid,p=>({...p,fasi:p.fasi.map(x=>x.id===fid?{...x,testo}:x)})); render(); }
 function delFase(pid,fid){ if(!confirm('Eliminare questa fase?'))return; mapPrj(pid,p=>({...p,fasi:p.fasi.filter(x=>x.id!==fid)})); render(); }
 function addNotaPrj(pid){
   const el=document.getElementById('pn-in'); if(!el||!el.value.trim())return;
   const autore=`${S.account.nome} ${S.account.cognome}`.trim();
   mapPrj(pid,p=>({...p,note:[...(p.note||[]),{id:db.id(),testo:el.value.trim(),autore,quando:new Date().toISOString()}]}));
-  render();
+  el.value=''; render();
 }
 async function addFoto(pid,input){
   const files=Array.from(input.files||[]); if(!files.length) return;
@@ -1336,7 +1532,7 @@ function renderTaccuino(){
     <div style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:1rem;min-height:0">
       ${S.notes.length===0?`<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:var(--bordo);gap:1rem">${I.book}<p style="${sSot};text-align:center">Scrivi la prima nota</p></div>`:''}
       ${S.notes.map(n=>`<div style="display:flex;flex-direction:column;align-items:flex-end">
-        <div style="background:var(--acc);color:var(--bg);padding:.9rem 1rem;border-radius:1.25rem;border-top-right-radius:.25rem;font-size:.85rem;line-height:1.5;font-weight:500;max-width:92%;position:relative">
+        <div style="background:var(--acc);color:var(--acc-su);padding:.9rem 1rem;border-radius:1.25rem;border-top-right-radius:.25rem;font-size:.85rem;line-height:1.5;font-weight:500;max-width:92%;position:relative">
           ${n.imgs?.length?`<div style="display:grid;grid-template-columns:${n.imgs.length>1?'1fr 1fr':'1fr'};gap:.4rem;margin-bottom:.5rem">${n.imgs.map((im,k)=>`<img src="${im}" onclick="apriFotoNota('${n.id}',${k})" style="border-radius:.7rem;width:100%;aspect-ratio:1;object-fit:cover;cursor:zoom-in">`).join('')}</div>`:''}
           ${esc(n.testo)}
           <button onclick="delNota('${n.id}')" style="position:absolute;top:.4rem;right:.4rem;background:rgba(0,0,0,.2);border:none;cursor:pointer;color:rgba(0,0,0,.5);border-radius:.4rem;padding:.15rem;display:flex">${I.trash.replace(/18/g,'13')}</button>
@@ -1347,11 +1543,11 @@ function renderTaccuino(){
     <div style="display:flex;align-items:flex-end;gap:.5rem;background:var(--sup);border:1px solid var(--bordo);border-radius:1.75rem;padding:.25rem;flex-shrink:0">
       <label style="padding:.7rem;color:var(--t2);cursor:pointer;display:flex;position:relative">
         ${I.img}<input type="file" multiple accept="image/*" style="display:none" onchange="notaFoto(this)">
-        ${S.noteImgs.length?`<span style="position:absolute;top:.3rem;right:.3rem;width:1rem;height:1rem;background:var(--acc);color:var(--bg);font-size:.58rem;font-weight:900;border-radius:50%;display:flex;align-items:center;justify-content:center">${S.noteImgs.length}</span>`:''}
+        ${S.noteImgs.length?`<span style="position:absolute;top:.3rem;right:.3rem;width:1rem;height:1rem;background:var(--acc);color:var(--acc-su);font-size:.58rem;font-weight:900;border-radius:50%;display:flex;align-items:center;justify-content:center">${S.noteImgs.length}</span>`:''}
       </label>
       <textarea id="nota-in" rows="1" placeholder="Scrivi una nota..." style="flex:1;background:transparent;border:none;font-size:.85rem;padding:.5rem 0;min-height:40px;max-height:7rem;resize:none;color:var(--testo)"
         onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();addNota()}"></textarea>
-      <button onclick="addNota()" style="background:var(--acc);color:var(--bg);padding:.7rem;border-radius:1.5rem;border:none;cursor:pointer;display:flex;margin:.25rem">${I.send}</button>
+      <button onclick="addNota()" style="background:var(--acc);color:var(--acc-su);padding:.7rem;border-radius:1.5rem;border:none;cursor:pointer;display:flex;margin:.25rem">${I.send}</button>
     </div>
   </div>`;
 }
@@ -1365,6 +1561,7 @@ function addNota(){
   const testo=(el?.value||'').trim();
   if(!testo&&!S.noteImgs.length) return;
   save('notes',[...S.notes,{id:db.id(),testo,imgs:[...S.noteImgs],quando:new Date().toISOString()}]);
+  if(el) el.value='';   // inviata: il campo si svuota (render() rimette solo le bozze)
   S.noteImgs=[]; render();
 }
 function delNota(id){ save('notes',S.notes.filter(n=>n.id!==id)); render(); }
@@ -1383,7 +1580,7 @@ function renderProfilo(){
         <div style="width:7rem;height:7rem;border-radius:2.25rem;overflow:hidden;border:4px solid var(--sup);background:var(--bordo);display:flex;align-items:center;justify-content:center">
           ${p.photo64?`<img src="${p.photo64}" style="width:100%;height:100%;object-fit:cover">`:`<span style="color:var(--t4)">${I.user}</span>`}
         </div>
-        <div style="position:absolute;bottom:-4px;right:-4px;background:var(--acc);padding:.45rem;border-radius:.9rem;border:4px solid var(--bg);color:var(--bg);display:flex">${I.cam.replace(/20/g,'13')}</div>
+        <div style="position:absolute;bottom:-4px;right:-4px;background:var(--acc);padding:.45rem;border-radius:.9rem;border:4px solid var(--bg);color:var(--acc-su);display:flex">${I.cam.replace(/20/g,'13')}</div>
       </label>
       <h2 class="fd" style="font-size:1.4rem;font-weight:900;font-style:italic;text-transform:uppercase;margin-top:1.25rem">${esc(p.nome)} <span style="color:var(--acc)">${esc(p.cognome)}</span></h2>
       <p style="${sSot}">${esc(p.ruolo||'')}${p.tipo==='capo'?' · Titolare':''}</p>
@@ -1456,7 +1653,7 @@ function renderProfilo(){
       </div>
     </section>
 
-    <section style="${sCard};background:rgba(24,24,27,.5);display:flex;flex-direction:column;align-items:center;gap:.9rem">
+    <section style="${sCard};background:color-mix(in srgb,var(--sup) 50%,transparent);display:flex;flex-direction:column;align-items:center;gap:.9rem">
       <p style="${sSot};color:var(--t4);text-align:center">Anteprima locale · nessun server collegato</p>
       <p style="font-size:.62rem;color:var(--bordo);text-align:center;line-height:1.5">I dati restano in questo browser.<br>Il collegamento fra i telefoni della squadra è il passo successivo.</p>
       <div style="display:flex;gap:.5rem;width:100%;margin-top:.25rem">
@@ -1493,7 +1690,7 @@ function renderImpostazioni(){
       <span style="font-size:.78rem;font-weight:600;color:var(--t1)">${etichetta}</span>
       <span style="display:flex;align-items:center;gap:.6rem">
         <span style="font-size:.62rem;color:var(--t3);font-weight:700;font-family:monospace">${valore.toUpperCase()}</span>
-        <input type="color" value="${valore}" oninput="${fn}('${chiave}',this.value)"
+        <input type="color" value="${valore}" oninput="${fn}('${chiave}',this.value);this.previousElementSibling.textContent=this.value.toUpperCase()" onchange="render()"
           style="width:2.4rem;height:2.4rem;border:1px solid var(--bordo);border-radius:.7rem;background:none;cursor:pointer;padding:2px">
       </span>
     </label>`;
@@ -1629,14 +1826,15 @@ function salvaDatiAzienda(){
 function setTema(chiave,valore){
   const tema={...TEMA_BASE,...(S.azienda.tema||{}),[chiave]:valore};
   save('azienda',{...S.azienda,tema});
+  // Mentre si regola il colore cambiano solo i colori (applicaTema) e la sigla
+  // accanto: prima si ridisegnava tutta la pagina e il selettore poteva chiudersi.
+  // Il ridisegno completo arriva quando il colore e' scelto (onchange).
   applicaTema();
-  clearTimeout(S._tRender); S._tRender=setTimeout(render,400); // non ridisegna a ogni scatto del cursore
 }
 function setOmino(chiave,valore){
   const omi={...OMINO_BASE,...(S.azienda.omino||{}),[chiave]:valore};
   save('azienda',{...S.azienda,omino:omi});
-  applicaTema();
-  clearTimeout(S._tRender); S._tRender=setTimeout(render,400);
+  applicaTema();   // come setTema: il ridisegno lo fa onchange
 }
 function temaPronto(nome){
   save('azienda',{...S.azienda,tema:{...TEMI_PRONTI[nome]}});
@@ -1704,9 +1902,14 @@ function importa(input){
   r.onload=()=>{
     try{
       const j=JSON.parse(r.result);
-      if(j.app!=='RigOps') throw 0;
+      if(j.app!=='RigOps' || !j.dati || typeof j.dati!=='object') throw 0;
       if(!confirm('Sostituire tutti i dati attuali con quelli del backup?')) return;
-      for(const k in j.dati) localStorage.setItem(k,j.dati[k]);
+      // "Sostituire" vuol dire davvero sostituire: prima si toglie il vecchio,
+      // altrimenti i dati che nel backup non ci sono restavano mescolati ai nuovi.
+      // L'impronta resta quella di QUESTO dispositivo: copiandola dal backup un
+      // telefono nuovo si spacciava per quello vecchio e saltava il limite di due.
+      for(const k of Object.keys(localStorage)) if(k.startsWith('rig_') && k!=='rig_impronta') localStorage.removeItem(k);
+      for(const k in j.dati) if(k.startsWith('rig_') && k!=='rig_impronta') localStorage.setItem(k,j.dati[k]);
       location.reload();
     }catch{ avviso('File di backup non valido','ko'); }
   };
@@ -1721,7 +1924,9 @@ function cancellaTutto(){
 // ── AVVIO ──────────────────────────────────────────────────────
 applicaTema();
 if(S.account && S.account.stato==='attivo') registraDispositivo();
+const regScaduta = riprendiBozzaReg();
 render();
+if(regScaduta) avviso('La registrazione lasciata a metà è scaduta: ricominciala da «Registra Azienda»','ko');
 meteo();
 /* updateViaCache:'none' = non prendere nemmeno sw.js dalla scorta del browser.
    Senza, il telefono puo' continuare a usare il guardiano vecchio, e allora
