@@ -123,16 +123,30 @@ const S = {
   // volatili
   schermata: 'scelta', tab:'home', selPrj:null, prjTab:'info', editMilId:null,
   showNewPrj:false, showManageSugg:false, showSquadra:false,
-  matSearch:'', newMat:'', noteImgs:[], weather:null,
+  matSearch:'', newMat:'', noteImgs:[], weather:null, tlMostra:12,
   addrSugg:[], newPrj:{name:'',desc:'',addr:'',date:new Date().toISOString().slice(0,10)}, newPrjCoords:null,
   reg:{}, sostituzione:null, codiceInviato:null, msg:null, lightbox:null, impostazioni:false,
 };
 
 function save(key,val){ S[key]=val; db.set(key,val); }
 
-function addTimeline(details, tipo='INFO'){
-  const name = S.account ? `${S.account.nome} ${S.account.cognome}`.trim() : 'Operatore';
-  save('timeline',[{id:db.id(),tipo,userName:name,details,timestamp:new Date().toISOString()},...S.timeline].slice(0,80));
+// Prima la timeline teneva 80 righe: con un inventario caricato, il mercoledi'
+// sera lunedi' e martedi' erano gia' spariti. Le righe sono solo testo (meno di
+// 100 KB anche piene), percio' ora se ne tengono 500. Oltre il limite escono
+// prima le righe di magazzino piu' vecchie: creazione dell'azienda, cantieri,
+// approvazioni, codice e amministratori restano piu' a lungo.
+const LIMITE_TIMELINE = 500;
+const nomeUtente = () => S.account ? `${S.account.nome} ${S.account.cognome}`.trim() : 'Operatore';
+// Le righe di magazzino nuove hanno matId; le vecchie si riconoscono dal testo.
+const rigaMagazzino = e => !!e.matId || /^(Aggiunt|Prelevat)\S* \d+ pz di /.test(e.details||'');
+function salvaTimeline(righe){
+  righe=[...righe];
+  for(let i=righe.length-1; righe.length>LIMITE_TIMELINE && i>=0; i--) if(rigaMagazzino(righe[i])) righe.splice(i,1);
+  save('timeline',righe.slice(0,LIMITE_TIMELINE));
+}
+// extra: campi in piu' per ritrovare la riga dopo (es. faseId), tutti opzionali.
+function addTimeline(details, tipo='INFO', extra={}){
+  salvaTimeline([{id:db.id(),tipo,userName:nomeUtente(),details,timestamp:new Date().toISOString(),...extra},...S.timeline]);
 }
 
 // ── UTILI ──────────────────────────────────────────────────────
@@ -145,6 +159,12 @@ const fmtQuando = d => {
   const t=new Date(d), oggi=new Date(); oggi.setHours(0,0,0,0);
   const giorni=Math.round((oggi - new Date(t).setHours(0,0,0,0))/864e5);
   return giorni===0 ? fmtTime(d) : giorni===1 ? 'ieri '+fmtTime(d) : fmtDataOra(d);
+};
+// Il titoletto del giorno nella timeline della Home: "Oggi", "Ieri", "lunedì 7 dic".
+const fmtGiorno = d => {
+  const oggi=new Date(); oggi.setHours(0,0,0,0);
+  const giorni=Math.round((oggi - new Date(d).setHours(0,0,0,0))/864e5);
+  return giorni===0 ? 'Oggi' : giorni===1 ? 'Ieri' : new Date(d).toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'short'});
 };
 const iniz = n => (n||'?').split(' ').map(x=>x[0]).join('').toUpperCase().slice(0,2);
 const esc = s => String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
@@ -1066,7 +1086,8 @@ function nav(t){ S.tab=t; S.selPrj=null; render(); }
 // ══════════════════════════════════════════════════════════════
 function renderHome(){
   const scarsi=S.materials.filter(m=>m.allarme&&m.qta<=2);
-  const tl=S.timeline.slice(0,12);
+  const tl=S.timeline.slice(0,S.tlMostra);
+  let giornoPrec='';
   return `<div class="su" style="padding:1.5rem;display:flex;flex-direction:column;gap:1.75rem">
     <header style="display:flex;justify-content:space-between;align-items:center">
       <div style="display:flex;align-items:center;gap:.6rem">
@@ -1106,16 +1127,22 @@ function renderHome(){
     <section>
       <p style="${sSot};margin-bottom:.75rem">Timeline Squadra</p>
       ${tl.length===0?`<p style="text-align:center;color:var(--t4);font-size:.65rem;font-weight:700;text-transform:uppercase;letter-spacing:.15em;padding:2rem 0">Ancora nessun evento</p>`
-      :tl.map(e=>`<div style="display:flex;gap:1rem;align-items:flex-start;padding-bottom:1rem;margin-bottom:1rem;border-bottom:1px solid var(--sup)">
+      :tl.map(e=>{
+        // Le righe stanno sotto il titoletto del loro giorno: accanto basta l'ora.
+        const giorno=fmtGiorno(e.timestamp), testa=giorno!==giornoPrec;
+        giornoPrec=giorno;
+        return `${testa?`<p style="font-size:.6rem;font-weight:900;text-transform:uppercase;letter-spacing:.15em;color:var(--acc);margin:.25rem 0 .75rem">${esc(giorno)}</p>`:''}
+      <div style="display:flex;gap:1rem;align-items:flex-start;padding-bottom:1rem;margin-bottom:1rem;border-bottom:1px solid var(--sup)">
         <div style="width:2.25rem;height:2.25rem;border-radius:50%;background:var(--sup);border:1px solid ${e.tipo==='WARNING'?'#ef4444':e.tipo==='SUCCESS'?'#22c55e':'var(--acc)'};display:flex;align-items:center;justify-content:center;font-size:.65rem;font-weight:900;flex-shrink:0">${iniz(e.userName)}</div>
         <div style="flex:1;min-width:0">
           <div style="display:flex;justify-content:space-between;gap:.5rem">
             <span style="font-size:.75rem;font-weight:900">${esc(e.userName)}</span>
-            <span style="font-size:.65rem;color:var(--t3);font-weight:700;flex-shrink:0">${fmtQuando(e.timestamp)}</span>
+            <span style="font-size:.65rem;color:var(--t3);font-weight:700;flex-shrink:0">${fmtTime(e.timestamp)}</span>
           </div>
           <p style="font-size:.72rem;color:var(--t2);line-height:1.45;margin-top:.2rem">${esc(e.details)}</p>
         </div>
-      </div>`).join('')}
+      </div>`;}).join('')}
+      ${S.timeline.length>tl.length?`<button onclick="S.tlMostra+=40;render()" style="${sBtn2};padding:.9rem;font-size:.62rem">Mostra altre · ne restano ${S.timeline.length-tl.length}</button>`:''}
     </section>
   </div>`;
 }
@@ -1300,10 +1327,28 @@ function qta(id,d){
   save('materials',S.materials.map(m=>{
     if(m.id!==id) return m;
     const q=Math.max(0,m.qta+d);
-    if(q!==m.qta) addTimeline(`${d>0?'Aggiunto':'Prelevato'} ${Math.abs(d)} pz di ${m.nome} · totale ${q}`, d>0?'INFO':'WARNING');
+    if(q!==m.qta) rigaTocchi(m,q-m.qta,q);
     return {...m,qta:q,agg:new Date().toISOString()};
   }));
   render();
+}
+/* Prima ogni tocco su + o − scriveva una riga: 30 moschettoni = 30 righe, e la
+   timeline della squadra si riempiva di magazzino. Ora i tocchi della stessa
+   persona sullo stesso materiale, a meno di 2 minuti l'uno dall'altro, tengono
+   aggiornata UNA riga (pz = quanti pezzi in tutto, + o −). Un tocco al
+   contrario la corregge (il dito scivolato): + e − che si annullano non
+   lasciano nessuna riga. */
+const TOCCHI_INSIEME = 2*60*1000;
+function rigaTocchi(m,d,totale){
+  const chi=nomeUtente();
+  const r=S.timeline.find(e=>e.matId===m.id);
+  const aperta = r && r.userName===chi && Date.now()-new Date(r.timestamp)<TOCCHI_INSIEME;
+  const pz=(aperta?r.pz:0)+d, n=Math.abs(pz);
+  const resto=aperta ? S.timeline.filter(e=>e!==r) : S.timeline;
+  if(!pz) return salvaTimeline(resto);
+  const testo=`${pz>0?'Aggiunt':'Prelevat'}${n===1?'o':'i'} ${n} pz di ${m.nome} · totale ${totale}`;
+  salvaTimeline([{id:aperta?r.id:db.id(),tipo:pz>0?'INFO':'WARNING',userName:chi,details:testo,
+    timestamp:new Date().toISOString(),matId:m.id,pz},...resto]);
 }
 function allarme(id){ save('materials',S.materials.map(m=>m.id===id?{...m,allarme:!m.allarme}:m)); render(); }
 function delMat(id){ if(!confirm('Eliminare questo materiale?'))return; save('materials',S.materials.filter(m=>m.id!==id)); render(); }
@@ -1435,7 +1480,10 @@ function prjInfo(p){
           <button onclick="toggleFase('${p.id}','${f.id}')" style="width:1.5rem;height:1.5rem;border-radius:50%;border:2px solid ${f.fatta?'var(--acc)':'var(--t4)'};background:${f.fatta?'var(--acc)':'transparent'};display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer;color:var(--acc-su)">${f.fatta?I.check:''}</button>
           ${S.editMilId===f.id
             ? `<input id="fase-mod" value="${esc(f.testo)}" style="flex:1;background:var(--bordo);border:none;border-radius:.5rem;padding:.3rem .5rem;font-size:.85rem;color:var(--testo)" onblur="salvaFase('${p.id}','${f.id}',this.value)" onkeydown="if(event.key==='Enter')salvaFase('${p.id}','${f.id}',this.value)">`
-            : `<span onclick="S.editMilId='${f.id}';render()" style="flex:1;font-size:.85rem;${f.fatta?'text-decoration:line-through;color:var(--t3)':'color:var(--testo)'};cursor:text">${esc(f.testo)}</span>`}
+            : `<div style="flex:1;min-width:0">
+                <span onclick="S.editMilId='${f.id}';render()" style="display:block;font-size:.85rem;${f.fatta?'text-decoration:line-through;color:var(--t3)':'color:var(--testo)'};cursor:text">${esc(f.testo)}</span>
+                ${f.fatta&&f.fattaIl?`<p style="font-size:.62rem;color:var(--t3);font-weight:700;margin-top:.2rem">✓ ${esc(f.fattaDa)} · ${fmtQuando(f.fattaIl)}</p>`:''}
+              </div>`}
           <button onclick="delFase('${p.id}','${f.id}')" style="padding:.2rem;color:var(--t4);background:none;border:none;cursor:pointer;display:flex;flex-shrink:0">${I.trash}</button>
         </div>`).join('')}
         <input id="fase-in" placeholder="Aggiungi fase + Invio" style="width:100%;background:var(--sup);border:1px solid var(--bordo);border-radius:.75rem;padding:.75rem 1rem;font-size:.75rem;color:var(--testo)"
@@ -1484,11 +1532,30 @@ function prjFoto(p){
   </div>`;
 }
 function mapPrj(pid,fn){ save('projects',S.projects.map(p=>p.id===pid?fn(p):p)); }
+/* La fase spuntata ricorda chi e quando (fattaDa, fattaIl); togliendo la
+   spunta i due campi si azzerano. Prima spunta/togli/rispunta scriveva due
+   volte "Completata" e togliere la spunta non lasciava traccia. Ora, se chi ha
+   appena spuntato (o riaperto) ci ripensa entro 5 minuti, la sua riga in
+   timeline sparisce: e' un tocco sbagliato, non un fatto. Altrimenti togliere
+   la spunta scrive "Ha riaperto la fase". */
+const RIPENSAMENTO = 5*60*1000;
 function toggleFase(pid,fid){
   const p=S.projects.find(x=>x.id===pid);
-  const f=p.fasi.find(x=>x.id===fid);
-  if(f&&!f.fatta) addTimeline(`Completata fase "${f.testo}" su ${p.nome}`,'SUCCESS');
-  mapPrj(pid,p=>({...p,fasi:p.fasi.map(x=>x.id===fid?{...x,fatta:!x.fatta}:x)}));
+  const f=p?.fasi.find(x=>x.id===fid); if(!f) return;
+  const chi=nomeUtente();
+  const ultima=S.timeline.find(e=>e.faseId===fid);
+  const ripensa = ultima && ultima.userName===chi && Date.now()-new Date(ultima.timestamp)<RIPENSAMENTO
+    && ultima.faseEvento===(f.fatta?'fatta':'riaperta');
+  if(ripensa) salvaTimeline(S.timeline.filter(e=>e!==ultima));
+  else if(f.fatta) addTimeline(`Ha riaperto la fase "${f.testo}" su ${p.nome}`,'INFO',{faseId:fid,faseEvento:'riaperta'});
+  else addTimeline(`Completata fase "${f.testo}" su ${p.nome}`,'SUCCESS',{faseId:fid,faseEvento:'fatta'});
+  let stato={fatta:false,fattaDa:undefined,fattaIl:undefined};
+  if(!f.fatta){
+    // Riaperta per sbaglio e subito rispuntata: tornano chi e quando di prima.
+    const prima=ripensa && S.timeline.find(e=>e.faseId===fid && e.faseEvento==='fatta');
+    stato={fatta:true,fattaDa:prima?prima.userName:chi,fattaIl:prima?prima.timestamp:new Date().toISOString()};
+  }
+  mapPrj(pid,p=>({...p,fasi:p.fasi.map(x=>x.id===fid?{...x,...stato}:x)}));
   render();
 }
 // Una fase fatta solo di spazi non dice cosa c'e' da fare: non entra in lista.
