@@ -123,7 +123,7 @@ const S = {
   // volatili
   schermata: 'scelta', tab:'home', selPrj:null, prjTab:'info', editMilId:null,
   showNewPrj:false, showManageSugg:false, showSquadra:false,
-  matSearch:'', newMat:'', noteImgs:[], weather:null, tlMostra:12,
+  matSearch:'', newMat:'', qtaMod:null, sogliaMod:null, noteImgs:[], weather:null, tlMostra:12,
   addrSugg:[], newPrj:{name:'',desc:'',addr:'',date:new Date().toISOString().slice(0,10),tel:'',camp:''}, newPrjCoords:null,
   modPrj:null, addrScelto:'', addrNessuno:'',
   reg:{}, sostituzione:null, codiceInviato:null, msg:null, lightbox:null, impostazioni:false,
@@ -1089,7 +1089,7 @@ function nav(t){ S.tab=t; S.selPrj=null; render(); }
 //  ⑤ HOME
 // ══════════════════════════════════════════════════════════════
 function renderHome(){
-  const scarsi=S.materials.filter(m=>m.allarme&&m.qta<=2);
+  const scarsi=S.materials.filter(scarso);
   const tl=S.timeline.slice(0,S.tlMostra);
   let giornoPrec='';
   return `<div class="su" style="padding:1.5rem;display:flex;flex-direction:column;gap:1.75rem">
@@ -1121,9 +1121,9 @@ function renderHome(){
         <p style="${sSot}">Da Comprare</p>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem">
-        ${scarsi.map(m=>`<div style="background:var(--sup);border:1px solid rgba(239,68,68,.25);padding:1rem;border-radius:1rem;display:flex;align-items:center;justify-content:space-between;gap:.5rem">
+        ${scarsi.map(m=>`<div style="background:var(--sup);border:1px solid rgba(239,68,68,.25);padding:.9rem 1rem;border-radius:1rem;display:flex;flex-direction:column;align-items:flex-start;gap:.45rem">
           <span style="font-size:.75rem;font-weight:500;line-height:1.2">${esc(m.nome)}</span>
-          <span style="background:rgba(239,68,68,.2);color:#ef4444;font-size:.65rem;padding:.25rem .6rem;border-radius:9999px;font-weight:900;flex-shrink:0">${m.qta}pz</span>
+          <span style="background:rgba(239,68,68,.2);color:#ef4444;font-size:.65rem;padding:.25rem .6rem;border-radius:9999px;font-weight:900;white-space:nowrap">${m.qta} pz <span style="font-weight:700;opacity:.8">· min ${sogliaMat(m)}</span></span>
         </div>`).join('')}
       </div>
     </section>`:''}
@@ -1252,7 +1252,7 @@ function renderMagazzino(){
     <div style="display:flex;flex-direction:column;gap:.9rem">
       ${f.length===0?`<p style="text-align:center;color:var(--t4);font-size:.65rem;font-weight:700;text-transform:uppercase;letter-spacing:.15em;padding:2.5rem 0">${S.materials.length===0?'Magazzino vuoto':'Nessun risultato'}</p>`:''}
       ${f.map(m=>{
-        const basso=m.allarme&&m.qta<=2;
+        const basso=scarso(m);
         // La barra si misura sul materiale piu' numeroso, non su un 200 fisso.
         const pct=Math.min(100,(m.qta/max)*100);
         return `<div style="${sCard};border-color:${basso?'rgba(var(--acc-rgb),.35)':'var(--bordo)'}">
@@ -1265,14 +1265,32 @@ function renderMagazzino(){
               </div>
             </div>
             <div style="display:flex;gap:.4rem;flex-shrink:0">
-              <button onclick="allarme('${m.id}')" style="padding:.5rem;border-radius:.7rem;border:none;cursor:pointer;display:flex;background:${m.allarme?'rgba(var(--acc-rgb),.12)':'var(--bordo)'};color:${m.allarme?'var(--acc)':'var(--t3)'}">${m.allarme?I.bell:I.belloff}</button>
+              <button onpointerdown="event.preventDefault()" onclick="allarme('${m.id}')" aria-label="Avviso scorta bassa" style="padding:.5rem;border-radius:.7rem;border:${S.sogliaMod===m.id?'1px solid var(--acc)':'none'};cursor:pointer;display:flex;align-items:center;gap:.3rem;background:${m.allarme?'rgba(var(--acc-rgb),.12)':'var(--bordo)'};color:${m.allarme?'var(--acc)':'var(--t3)'}">${m.allarme?I.bell+`<span style="font-size:.75rem;font-weight:900;line-height:1">${sogliaMat(m)}</span>`:I.belloff}</button>
               ${puoAmministrare(S.account)?`<button onclick="delMat('${m.id}')" style="padding:.5rem;border-radius:.7rem;border:none;cursor:pointer;display:flex;background:var(--bordo);color:var(--t3)">${I.trash}</button>`:''}
             </div>
           </div>
+          ${S.sogliaMod===m.id?`<div style="margin:-.25rem 0 1rem;padding:.75rem;background:rgba(var(--acc-rgb),.07);border:1px solid rgba(var(--acc-rgb),.25);border-radius:1rem;display:flex;flex-direction:column;gap:.6rem">
+            <label for="soglia-${m.id}" style="${sSot};color:var(--t1)">Avvisami quando scende a</label>
+            <div style="display:flex;align-items:center;gap:.5rem">
+              <input id="soglia-${m.id}" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" autocomplete="off" value="${sogliaMat(m)}"
+                onkeydown="if(event.key==='Enter'){event.preventDefault();confermaSoglia('${m.id}',this.value)}else if(event.key==='Escape'){S.sogliaMod=null;render()}"
+                onblur="confermaSoglia('${m.id}',this.value)"
+                style="width:4.5rem;height:2.9rem;text-align:center;font-size:1.15rem;font-weight:900;background:var(--bg);border:2px solid var(--acc);border-radius:.8rem;color:var(--testo)">
+              <span style="font-size:.8rem;font-weight:700;color:var(--t2)">pz</span>
+              <button onpointerdown="event.preventDefault()" onclick="confermaSoglia('${m.id}',document.getElementById('soglia-${m.id}')?.value)" style="margin-left:auto;background:var(--acc);color:var(--acc-su);border:none;border-radius:.8rem;height:2.9rem;padding:0 1rem;font-size:.68rem;font-weight:900;text-transform:uppercase;letter-spacing:.08em;cursor:pointer">Fatto</button>
+            </div>
+            <button onpointerdown="event.preventDefault()" onclick="spegniAllarme('${m.id}')" style="align-self:flex-start;background:none;border:none;color:var(--t2);font-size:.68rem;font-weight:700;padding:.5rem 0;cursor:pointer;display:flex;align-items:center;gap:.35rem">${I.belloff.replace('width="18" height="18"','width="15" height="15"')} Spegni l'avviso</button>
+          </div>`:''}
           <div style="display:flex;align-items:center;background:color-mix(in srgb,var(--bg) 60%,transparent);padding:.4rem;border-radius:1rem;border:1px solid var(--bordo)">
-            <button onclick="qta('${m.id}',-1)" style="padding:.5rem;color:var(--t2);background:none;border:none;cursor:pointer;display:flex">${I.minus}</button>
-            <span style="width:2.75rem;text-align:center;font-size:1.2rem;font-weight:900;color:var(--acc)">${m.qta}</span>
-            <button onclick="qta('${m.id}',1)" style="padding:.5rem;color:var(--t2);background:none;border:none;cursor:pointer;display:flex">${I.plus}</button>
+            ${S.qtaMod===m.id
+              ? `<input id="qta-${m.id}" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" autocomplete="off" value="${m.qta}" aria-label="Quantità di ${esc(m.nome)}"
+                  onkeydown="if(event.key==='Enter'){event.preventDefault();confermaQta('${m.id}',this.value)}else if(event.key==='Escape'){S.qtaMod=null;render()}"
+                  onblur="confermaQta('${m.id}',this.value)"
+                  style="width:5rem;height:2.9rem;text-align:center;font-size:1.2rem;font-weight:900;background:var(--bg);border:2px solid var(--acc);border-radius:.8rem;color:var(--testo)">
+                 <button onpointerdown="event.preventDefault()" onclick="confermaQta('${m.id}',document.getElementById('qta-${m.id}')?.value)" aria-label="Conferma la quantità" style="margin-left:.4rem;width:2.9rem;height:2.9rem;background:var(--acc);color:var(--acc-su);border:none;border-radius:.8rem;cursor:pointer;display:flex;align-items:center;justify-content:center">${I.check.replace('width="14" height="14"','width="20" height="20"')}</button>`
+              : `<button onclick="qta('${m.id}',-1)" style="padding:.5rem;color:var(--t2);background:none;border:none;cursor:pointer;display:flex">${I.minus}</button>
+                 <button onclick="apriQta('${m.id}')" aria-label="Scrivi la quantità di ${esc(m.nome)}" style="min-width:3.5rem;height:2.75rem;padding:0 .5rem;text-align:center;font-size:1.2rem;font-weight:900;color:var(--acc);background:var(--sup);border:1px solid var(--bordo);border-radius:.7rem;cursor:pointer">${m.qta}</button>
+                 <button onclick="qta('${m.id}',1)" style="padding:.5rem;color:var(--t2);background:none;border:none;cursor:pointer;display:flex">${I.plus}</button>`}
             <div style="flex:1;padding:0 .9rem">
               <div style="height:6px;background:var(--bordo);border-radius:9999px;overflow:hidden">
                 <div style="height:100%;width:${pct}%;background:${basso?'#ef4444':'var(--t3)'};border-radius:9999px;transition:width .4s"></div>
@@ -1329,6 +1347,9 @@ function addMat(){
   render();
 }
 function qta(id,d){
+  // Prima il − a zero non faceva niente e non diceva niente: sembrava rotto.
+  const m0=S.materials.find(x=>x.id===id);
+  if(m0 && d<0 && !(m0.qta>0)) return avviso(`${m0.nome} è già a zero`,'ko');
   save('materials',S.materials.map(m=>{
     if(m.id!==id) return m;
     const q=Math.max(0,m.qta+d);
@@ -1355,7 +1376,61 @@ function rigaTocchi(m,d,totale){
   salvaTimeline([{id:aperta?r.id:db.id(),tipo:pz>0?'INFO':'WARNING',userName:chi,details:testo,
     timestamp:new Date().toISOString(),matId:m.id,pz},...resto]);
 }
-function allarme(id){ save('materials',S.materials.map(m=>m.id===id?{...m,allarme:!m.allarme}:m)); render(); }
+/* Prima la quantita' si cambiava solo a tocchi: 30 moschettoni = 30 tocchi
+   sul +. Ora toccando il numero si apre la tastiera dei numeri, col numero gia'
+   selezionato: si scrive 30 e si conferma (Invio/Fatto, la spunta o uscendo dal
+   campo). Vuoto o Esc = non cambia niente. La riga in timeline e' quella dei
+   tocchi (rigaTocchi): da 12 a 30 conta come 18 pezzi aggiunti, e tocchi e
+   numeri scritti nei 2 minuti restano UNA riga. */
+const MAX_PZ = 9999;   // oltre e' quasi sicuro un errore di battitura
+// Numero intero scritto a mano: null = campo vuoto, NaN = non valido.
+function leggiPezzi(v){
+  v=String(v??'').trim(); if(!v) return null;
+  return /^\d+$/.test(v) && +v<=MAX_PZ ? +v : NaN;
+}
+function apriCampo(id){ const el=document.getElementById(id); if(el){ el.focus(); el.select(); } }
+function apriQta(id){ S.qtaMod=id; S.sogliaMod=null; S.campoErr=null; render(); apriCampo('qta-'+id); }
+// Durante un ridisegno l'uscita dal campo non e' vera (vedi salvaFase); il
+// controllo su qtaMod evita il doppio salvataggio (Invio e poi l'uscita).
+function confermaQta(id,v){
+  if(ridisegnando || S.qtaMod!==id) return;
+  const m=S.materials.find(x=>x.id===id), q=leggiPezzi(v);
+  if(Number.isNaN(q)) return erroreCampo('qta-'+id,`Quantità non valida: scrivi un numero intero da 0 a ${MAX_PZ}`);
+  S.qtaMod=null;
+  if(m && q!==null && q!==m.qta){
+    rigaTocchi(m,q-(m.qta||0),q);
+    save('materials',S.materials.map(x=>x.id===id?{...x,qta:q,agg:new Date().toISOString()}:x));
+  }
+  render();
+}
+
+/* La scorta minima era 2 per tutto: per i moschettoni l'avviso arrivava a
+   magazzino gia' vuoto, per una corda da 100 m 2 sono tantissime. Ora ogni
+   materiale ha la sua (soglia; chi non ce l'ha vale 2, come prima). Si regola
+   toccando la campanella: se era spenta si accende, e sotto si apre la riga
+   "Avvisami quando scende a". La regola chiunque, come il resto del magazzino:
+   chi lo tiene di solito non e' amministratore. */
+const sogliaMat = m => m.soglia ?? 2;
+const scarso = m => !!m.allarme && (m.qta||0) <= sogliaMat(m);
+function allarme(id){
+  const m=S.materials.find(x=>x.id===id); if(!m) return;
+  // Riga gia' aperta: la campanella la chiude tenendo il numero scritto.
+  if(S.sogliaMod===id) return confermaSoglia(id,document.getElementById('soglia-'+id)?.value);
+  if(!m.allarme) save('materials',S.materials.map(x=>x.id===id?{...x,allarme:true}:x));
+  S.sogliaMod=id; S.qtaMod=null; S.campoErr=null; render(); apriCampo('soglia-'+id);
+}
+function confermaSoglia(id,v){
+  if(ridisegnando || S.sogliaMod!==id) return;
+  const m=S.materials.find(x=>x.id===id), s=leggiPezzi(v);
+  if(Number.isNaN(s)) return erroreCampo('soglia-'+id,`Scorta minima non valida: scrivi un numero intero da 0 a ${MAX_PZ}`);
+  S.sogliaMod=null;
+  if(m && s!==null && s!==sogliaMat(m)) save('materials',S.materials.map(x=>x.id===id?{...x,soglia:s}:x));
+  render();
+}
+function spegniAllarme(id){
+  S.sogliaMod=null;
+  save('materials',S.materials.map(x=>x.id===id?{...x,allarme:false}:x)); render();
+}
 // Cancellare (materiali, cantieri, fasi) e' da chi amministra: agli altri il
 // cestino non compare. La conferma dice QUALE riga: coi guanti si sbaglia riga.
 // La riga in timeline non ha matId: non e' un tocco di magazzino, resta a lungo.
