@@ -124,7 +124,7 @@ const S = {
   schermata: 'scelta', tab:'home', selPrj:null, prjTab:'info', editMilId:null,
   showNewPrj:false, showManageSugg:false, showSquadra:false,
   matSearch:'', newMat:'', noteImgs:[], weather:null, tlMostra:12,
-  addrSugg:[], newPrj:{name:'',desc:'',addr:'',date:new Date().toISOString().slice(0,10)}, newPrjCoords:null,
+  addrSugg:[], newPrj:{name:'',desc:'',addr:'',date:new Date().toISOString().slice(0,10),tel:'',camp:''}, newPrjCoords:null,
   modPrj:null, addrScelto:'', addrNessuno:'',
   reg:{}, sostituzione:null, codiceInviato:null, msg:null, lightbox:null, impostazioni:false,
 };
@@ -404,6 +404,8 @@ const I = {
   lock:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
   down:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
   up:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`,
+  edit:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
+  tel:`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`,
 };
 
 // ── STILI RIUSABILI ────────────────────────────────────────────
@@ -1402,7 +1404,7 @@ function renderCantieri(){
     </div>
   </div>`;
 }
-function apriNuovo(){ S.showNewPrj=true; S.modPrj=null; S.newPrj={name:'',desc:'',addr:'',date:new Date().toISOString().slice(0,10)}; S.newPrjCoords=null; S.addrScelto=''; S.addrNessuno=''; S.addrSugg=[]; render(); }
+function apriNuovo(){ S.showNewPrj=true; S.modPrj=null; S.newPrj={name:'',desc:'',addr:'',date:new Date().toISOString().slice(0,10),tel:'',camp:''}; S.newPrjCoords=null; S.addrScelto=''; S.addrNessuno=''; S.addrSugg=[]; render(); }
 /* Prima un cantiere restava com'era il primo giorno: indirizzo, committente e
    date finivano nelle note. Ora si corregge con la stessa finestra della
    creazione, gia' compilata. Lo corregge chi amministra o chi l'ha creato
@@ -1413,7 +1415,7 @@ const puoModificarePrj = p => puoAmministrare(S.account) || (!!p.creatoDa && p.c
 function apriModifica(id){
   const p=S.projects.find(x=>x.id===id); if(!p || !puoModificarePrj(p)) return;
   const addr=indirizzoCorto(p.indirizzo);
-  S.newPrj={name:p.nome, desc:p.descrizione||'', addr, date:p.inizio||''};
+  S.newPrj={name:p.nome, desc:p.descrizione||'', addr, date:p.inizio||'', tel:p.telCliente||'', camp:p.campanello||''};
   S.newPrjCoords=p.coord||null; S.addrScelto=addr; S.addrNessuno=''; S.addrSugg=[];
   S.modPrj=id; S.showNewPrj=true; render();
 }
@@ -1453,6 +1455,13 @@ function renderNewPrjModal(){
       </div>
       <div><label style="${sLabel}">Data inizio</label>
         <input id="np-date" type="date" value="${S.newPrj.date}" oninput="S.newPrj.date=this.value" style="${sInput}"></div>
+      <div style="display:flex;flex-direction:column;gap:.75rem">
+        <p style="${sSot};color:var(--acc)">Riferimenti · facoltativi</p>
+        <div><label style="${sLabel}">Telefono cliente</label>
+          <input id="np-tel" type="tel" inputmode="tel" autocomplete="tel" value="${esc(S.newPrj.tel||'')}" oninput="S.newPrj.tel=this.value" placeholder="es. 333 123 4567" style="${sInput}"></div>
+        <div><label style="${sLabel}">Nome sul campanello</label>
+          <input id="np-camp" value="${esc(S.newPrj.camp||'')}" oninput="S.newPrj.camp=this.value" placeholder="es. Rossi" style="${sInput}"></div>
+      </div>
       <div><label style="${sLabel}">Descrizione lavori</label>
         <textarea id="np-desc" oninput="S.newPrj.desc=this.value" placeholder="Descrivi l'intervento..." style="${sInput};min-height:80px;resize:none">${esc(S.newPrj.desc)}</textarea></div>
       ${mod?`<button onclick="salvaPrj()" style="${sBtn}">Salva modifiche</button>`:`<button onclick="creaPrj()" style="${sBtn}">Crea cantiere</button>`}
@@ -1558,11 +1567,23 @@ function pickAddr(i){
   S.newPrj.addr=s.testo; S.addrScelto=s.testo; S.newPrjCoords={lat:s.lat,lng:s.lng};
   S.addrSugg=[]; S.addrNessuno=''; render();
 }
+/* Riferimenti del cantiere: a chi telefonare e quale campanello suonare, che
+   prima finivano nella descrizione. Facoltativi; i cantieri vecchi non li hanno.
+   Il telefono non si controlla alla lettera (+39, spazi e trattini vanno bene),
+   ma un testo senza nemmeno una cifra non e' un numero. null = c'e' un errore. */
+function leggiRiferimenti(){
+  const telCliente=pulisci(S.newPrj.tel), campanello=pulisci(S.newPrj.camp);
+  if(telCliente && !/\d/.test(telCliente)){ erroreCampo('np-tel','Nel telefono del cliente non c\'è nessun numero: correggilo o lascialo vuoto'); return null; }
+  return {telCliente, campanello};
+}
+// Il link che fa partire la chiamata: solo le cifre, e il + davanti se c'e'.
+const linkTel = t => 'tel:'+String(t||'').trim().replace(/(?!^\+)\D/g,'');
 // creatoDa (id dell'account): chi ha creato il cantiere puo' correggerlo (vedi apriModifica).
 function creaPrj(){
   const nome=(document.getElementById('np-name')?.value||S.newPrj.name).trim();
   if(!nome) return avviso('Serve il nome del cantiere','ko');
-  save('projects',[{id:db.id(),nome,descrizione:S.newPrj.desc,indirizzo:pulisci(S.newPrj.addr),inizio:S.newPrj.date,coord:S.newPrjCoords,foto:[],fasi:[],note:[],creato:new Date().toISOString(),creatoDa:S.account?.id},...S.projects]);
+  const rif=leggiRiferimenti(); if(!rif) return;
+  save('projects',[{id:db.id(),nome,descrizione:S.newPrj.desc,indirizzo:pulisci(S.newPrj.addr),inizio:S.newPrj.date,coord:S.newPrjCoords,...rif,foto:[],fasi:[],note:[],creato:new Date().toISOString(),creatoDa:S.account?.id},...S.projects]);
   S.showNewPrj=false; addTimeline(`Ha aperto il cantiere ${nome}`,'SUCCESS'); render();
 }
 // In timeline una riga sola con cosa e' cambiato. Se non e' cambiato niente
@@ -1572,12 +1593,14 @@ function salvaPrj(){
   if(!p || !puoModificarePrj(p)){ S.showNewPrj=false; S.modPrj=null; render(); return; }
   const nome=(document.getElementById('np-name')?.value||S.newPrj.name).trim();
   if(!nome) return erroreCampo('np-name','Serve il nome del cantiere');
-  const nuovo={nome, indirizzo:pulisci(S.newPrj.addr), inizio:S.newPrj.date||'', descrizione:String(S.newPrj.desc||'').trim(), coord:S.newPrjCoords||null};
+  const rif=leggiRiferimenti(); if(!rif) return;
+  const nuovo={nome, indirizzo:pulisci(S.newPrj.addr), inizio:S.newPrj.date||'', descrizione:String(S.newPrj.desc||'').trim(), coord:S.newPrjCoords||null, ...rif};
   const cambi=[];
   if(nuovo.nome!==p.nome) cambi.push('nome');
   if(nuovo.indirizzo!==indirizzoCorto(p.indirizzo) || JSON.stringify(nuovo.coord)!==JSON.stringify(p.coord||null)) cambi.push('indirizzo');
   if(nuovo.inizio!==(p.inizio||'')) cambi.push('data');
   if(nuovo.descrizione!==String(p.descrizione||'').trim()) cambi.push('descrizione');
+  if(nuovo.telCliente!==(p.telCliente||'') || nuovo.campanello!==(p.campanello||'')) cambi.push('riferimenti');
   S.showNewPrj=false; S.modPrj=null;
   if(!cambi.length){ render(); return avviso('Nessuna modifica da salvare'); }
   mapPrj(p.id,x=>({...x,...nuovo}));
@@ -1600,13 +1623,21 @@ function renderPrjDetail(){
   const p=S.projects.find(x=>x.id===S.selPrj);
   if(!p){ S.selPrj=null; render(); return ''; }
   const tabs=[{id:'info',l:'Cantiere'},{id:'note',l:'Note'},{id:'foto',l:'Foto'}];
+  const maps=linkMaps(p);
+  /* In alto a destra due iconcine con la scritta sotto, come la barra in basso:
+     Maps e Modifica. Prima "Modifica" era un bottone grande nel riquadro e
+     rubava spazio. Piccole ma toccabili coi guanti (almeno 44 px). */
+  const sIcona='display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:3.8rem;min-height:2.75rem;padding:.3rem .2rem .25rem;background:var(--sup);border:1px solid var(--bordo);border-radius:.8rem;color:var(--t1);cursor:pointer;text-decoration:none;font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;line-height:1';
   return `<div class="su" style="height:100dvh;display:flex;flex-direction:column;background:var(--bg);overflow:hidden">
-    <header style="padding:1.25rem 1.5rem;border-bottom:1px solid var(--sup);display:flex;justify-content:space-between;align-items:center;flex-shrink:0;gap:.5rem">
+    <header style="padding:.9rem 1.5rem;border-bottom:1px solid var(--sup);display:flex;justify-content:space-between;align-items:center;flex-shrink:0;gap:.5rem">
       <div style="display:flex;align-items:center;gap:.75rem;min-width:0">
         <button onclick="S.selPrj=null;render()" style="padding:.4rem;color:var(--t1);background:none;border:none;cursor:pointer;display:flex;flex-shrink:0">${I.back}</button>
         <h2 style="font-size:.95rem;font-weight:900;text-transform:uppercase;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.nome)}</h2>
       </div>
-      ${linkMaps(p)?`<a href="${esc(linkMaps(p))}" target="_blank" rel="noopener" style="background:var(--sup);padding:.5rem;border-radius:.75rem;color:var(--t1);display:flex;flex-shrink:0">${I.map}</a>`:''}
+      <div style="display:flex;gap:.4rem;flex-shrink:0">
+        ${maps?`<a href="${esc(maps)}" target="_blank" rel="noopener" aria-label="Apri in Maps" style="${sIcona}">${I.map}<span>Maps</span></a>`:''}
+        ${puoModificarePrj(p)?`<button onclick="apriModifica('${p.id}')" aria-label="Modifica cantiere" style="${sIcona}">${I.edit}<span>Modifica</span></button>`:''}
+      </div>
     </header>
     <nav style="display:flex;background:color-mix(in srgb,var(--sup) 30%,transparent);padding:.4rem 1.5rem;border-bottom:1px solid var(--sup);flex-shrink:0">
       ${tabs.map(t=>`<button onclick="S.prjTab='${t.id}';render()" style="padding:.5rem 1rem;font-size:.68rem;font-weight:700;text-transform:uppercase;border:none;background:none;cursor:pointer;border-bottom:2px solid ${S.prjTab===t.id?'var(--acc)':'transparent'};color:${S.prjTab===t.id?'var(--acc)':'var(--t3)'}">${t.l}</button>`).join('')}
@@ -1617,22 +1648,19 @@ function renderPrjDetail(){
   </div>`;
 }
 function prjInfo(p){
-  const ind=indirizzoCorto(p.indirizzo), data=dataInizio(p), maps=linkMaps(p);
+  const ind=indirizzoCorto(p.indirizzo), data=dataInizio(p);
+  // Il riquadro mostra solo cio' che c'e'; se non c'e' niente, sparisce.
+  // Maps e Modifica stanno in alto, nell'intestazione.
+  const icona = ic => `<span style="color:var(--acc);display:flex;flex-shrink:0;width:18px;justify-content:center">${ic}</span>`;
+  const righe=[
+    ind && `<div style="display:flex;gap:.6rem;align-items:flex-start">${icona(I.map)}<p style="font-size:.88rem;font-weight:700;line-height:1.4;color:var(--testo);overflow-wrap:anywhere">${esc(ind)}</p></div>`,
+    data && `<div style="display:flex;gap:.6rem;align-items:center;font-size:.8rem;color:var(--t1)">${icona(I.cal)}<span>Inizio: <b style="color:var(--testo)">${esc(data)}</b></span></div>`,
+    // Tutta la riga e' il link: un tocco e parte la chiamata, anche coi guanti.
+    p.telCliente && `<a href="${esc(linkTel(p.telCliente))}" style="display:flex;gap:.6rem;align-items:center;font-size:.8rem;color:var(--t1);text-decoration:none;padding:.5rem 0;margin:-.3rem 0">${icona(I.tel)}<span>Tel. cliente: <b style="color:var(--acc)">${esc(p.telCliente)}</b></span></a>`,
+    p.campanello && `<div style="display:flex;gap:.6rem;align-items:center;font-size:.8rem;color:var(--t1)">${icona(I.bell)}<span style="overflow-wrap:anywhere">Campanello: <b style="color:var(--testo)">${esc(p.campanello)}</b></span></div>`,
+  ].filter(Boolean);
   return `<div style="display:flex;flex-direction:column;gap:1.5rem">
-    <div style="${sCard};padding:1rem;display:flex;flex-direction:column;gap:.75rem">
-      <div style="display:flex;gap:.6rem;align-items:flex-start">
-        <span style="color:var(--acc);display:flex;flex-shrink:0;margin-top:.1rem">${I.map}</span>
-        <p style="font-size:.92rem;font-weight:700;line-height:1.4;color:${ind?'var(--testo)':'var(--t3)'};overflow-wrap:anywhere">${ind?esc(ind):'Indirizzo non indicato'}</p>
-      </div>
-      <div style="display:flex;gap:.6rem;align-items:center;font-size:.8rem;color:var(--t1)">
-        <span style="color:var(--acc);display:flex;flex-shrink:0;width:18px;justify-content:center">${I.cal}</span>
-        <span>${data?`Inizio: <b style="color:var(--testo)">${esc(data)}</b>`:'Data d\'inizio non indicata'}</span>
-      </div>
-      ${maps||puoModificarePrj(p)?`<div style="display:flex;gap:.5rem">
-        ${maps?`<a href="${esc(maps)}" target="_blank" rel="noopener" style="${sBtn};flex:1;padding:.85rem;font-size:.65rem;display:flex;align-items:center;justify-content:center;gap:.4rem;text-decoration:none">${I.map} Apri in Maps</a>`:''}
-        ${puoModificarePrj(p)?`<button onclick="apriModifica('${p.id}')" style="${sBtn2};flex:1;padding:.85rem;font-size:.65rem">Modifica cantiere</button>`:''}
-      </div>`:''}
-    </div>
+    ${righe.length?`<div style="${sCard};padding:.9rem 1rem;display:flex;flex-direction:column;gap:.55rem">${righe.join('')}</div>`:''}
     <div style="background:color-mix(in srgb,var(--sup) 50%,transparent);border:1px solid var(--sup);padding:1rem;border-radius:1.25rem">
       <p style="${sSot};color:var(--t4);margin-bottom:.25rem">Descrizione</p>
       <p style="font-size:.85rem;color:var(--testo);line-height:1.6;font-style:italic">${esc(p.descrizione||'Nessuna descrizione.')}</p>
