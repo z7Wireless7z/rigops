@@ -46,6 +46,7 @@ ricerca degli indirizzi, che hanno bisogno di internet per forza.
 | **🏗️ Cantieri** | Scheda per ogni lavoro: indirizzo con GPS e link a Maps, piano operativo a fasi, note, foto |
 | **📝 Taccuino** | Note personali con foto, fuori dai cantieri |
 | **👤 Profilo** | Dati e qualifiche, codice azienda, dispositivi collegati, backup |
+| **⚙️ Impostazioni azienda** | Colori dell'app e la divisa dell'omino della squadra: caschetto, felpa, guanti, pantaloni e scarpe, ognuno col suo colore |
 
 ---
 
