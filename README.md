@@ -72,6 +72,11 @@ da un cantiere torna alla lista, da Magazzino, Cantieri, Taccuino e Profilo port
 Solo dalla Home si esce, e prima l'app chiede *"Vuoi davvero uscire dall'app?"*: **Esci**
 chiude l'app, **Resta** la lascia aperta, un altro gesto indietro esce.
 
+**Niente cancellazioni per sbaglio.** Le note del Taccuino chiedono conferma prima di
+sparire. Dalla lista *"I vostri materiali"* tutti possono aggiungere nomi, ma solo il titolare
+o un amministratore li toglie. *Cancella tutto* nel Profilo lo vede solo chi amministra, e
+per confermare bisogna scrivere la parola **CANCELLA**.
+
 **Backup.** Esporta e Importa dal Profilo. Finché i dati stanno nel browser è l'unica rete
 di sicurezza: se svuoti la cache, senza backup non torna niente.
 

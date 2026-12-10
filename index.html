@@ -1256,12 +1256,12 @@ function renderMagazzino(){
               style="background:none;border:none;cursor:pointer;padding:.4rem .3rem .4rem .8rem;font-size:.7rem;font-weight:700;color:${giaInMagazzino?'var(--acc)':'var(--testo)'};display:flex;align-items:center;gap:.3rem">
               ${giaInMagazzino?'✓':'+'} ${esc(s)}
             </button>
-            <button onclick="rmSugg(${i})" title="Togli dalla lista"
-              style="background:none;border:none;color:var(--t3);cursor:pointer;font-size:1rem;line-height:1;padding:.4rem .7rem .5rem .3rem">×</button>
+            ${puoAmministrare(S.account)?`<button onclick="rmSugg(${i})" title="Togli dalla lista"
+              style="background:none;border:none;color:var(--t3);cursor:pointer;font-size:1rem;line-height:1;padding:.4rem .7rem .5rem .3rem">×</button>`:'<span style="width:.6rem"></span>'}
           </span>`;
         }).join('')}
       </div>
-      <p style="font-size:.62rem;color:var(--t4);line-height:1.4">Tocca il nome per aggiungerlo al magazzino · la × lo toglie da questa lista</p>`
+      <p style="font-size:.62rem;color:var(--t4);line-height:1.4">Tocca il nome per aggiungerlo al magazzino${puoAmministrare(S.account)?' · la × lo toglie da questa lista':' · solo il titolare o un amministratore può togliere nomi dalla lista'}</p>`
       :`<p style="text-align:center;color:var(--t4);font-size:.65rem;font-weight:700;text-transform:uppercase;letter-spacing:.1em;padding:1rem 0">Lista vuota</p>`}
     </div>`:''}
 
@@ -1359,7 +1359,14 @@ function addSugg(){
   render();
   const nuovo=document.getElementById('sugg-in'); if(nuovo){ nuovo.value=''; nuovo.focus(); }
 }
-function rmSugg(i){ save('sugg',S.sugg.filter((_,j)=>j!==i)); render(); }
+// Aggiungere nomi alla lista resta di tutti; toglierli solo a chi amministra,
+// come per le fasi: prima un operaio poteva svuotare la lista preparata dal capo.
+function rmSugg(i){
+  const nome=S.sugg[i];
+  if(nome===undefined || !puoAmministrare(S.account)) return;
+  if(!confirm(`Togliere «${nome}» dalla lista?`)) return;
+  save('sugg',S.sugg.filter((_,j)=>j!==i)); render();
+}
 // Toccando un nome della lista il materiale entra in magazzino a quantita' 0.
 function daSugg(i){
   const nome=S.sugg[i]; if(!nome) return;
@@ -1946,7 +1953,12 @@ function addNota(){
   if(el) el.value='';   // inviata: il campo si svuota (render() rimette solo le bozze)
   S.noteImgs=[]; render();
 }
-function delNota(id){ save('notes',S.notes.filter(n=>n.id!==id)); render(); }
+// Prima il cestino cancellava subito, foto comprese: un tocco sbagliato e la
+// nota era persa. Ora chiede, come per cantieri, fasi e foto.
+function delNota(id){
+  if(!confirm('Eliminare questa nota? Non si torna indietro.')) return;
+  save('notes',S.notes.filter(n=>n.id!==id)); render();
+}
 
 // ══════════════════════════════════════════════════════════════
 //  ⑨ PROFILO — account, azienda, dispositivi, backup
@@ -2040,7 +2052,7 @@ function renderProfilo(){
       <p style="font-size:.62rem;color:var(--bordo);text-align:center;line-height:1.5">I dati restano in questo browser.<br>Il collegamento fra i telefoni della squadra è il passo successivo.</p>
       <div style="display:flex;gap:.5rem;width:100%;margin-top:.25rem">
         <button onclick="esci()" style="${sBtn2};padding:.8rem;font-size:.62rem">Esci</button>
-        <button onclick="cancellaTutto()" style="${sBtn2};padding:.8rem;font-size:.62rem;color:#ef4444;border-color:rgba(239,68,68,.3)">Cancella tutto</button>
+        ${puoAmministrare(S.account)?`<button onclick="cancellaTutto()" style="${sBtn2};padding:.8rem;font-size:.62rem;color:#ef4444;border-color:rgba(239,68,68,.3)">Cancella tutto</button>`:''}
       </div>
     </section>
   </div>`;
@@ -2321,8 +2333,13 @@ function importa(input){
   };
   r.readAsText(f);
 }
+// Solo titolare e amministratori, e non basta un OK dato senza leggere:
+// bisogna scrivere CANCELLA. Prima lo poteva fare chiunque, con un tocco.
 function cancellaTutto(){
-  if(!confirm('Eliminare TUTTI i dati di RigOps su questo dispositivo? Non si torna indietro.')) return;
+  if(!puoAmministrare(S.account)) return;
+  const r=prompt('Stai per eliminare TUTTI i dati di RigOps su questo dispositivo: cantieri, magazzino, note, foto e account. Non si torna indietro.\n\nPer confermare scrivi CANCELLA');
+  if(r===null) return;
+  if(r.trim().toUpperCase()!=='CANCELLA') return avviso('Niente cancellato: la parola non era CANCELLA','ko');
   for(const k of Object.keys(localStorage)) if(k.startsWith('rig_')) localStorage.removeItem(k);
   location.reload();
 }
