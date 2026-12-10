@@ -1160,7 +1160,7 @@ function renderFocus(){
   const testo = (S.briefing||'').trim();
   if(capo && (S.editFocus || !testo)){
     const bozza = S.focusBozza ?? S.briefing ?? '';
-    return `<div style="${sCard};padding:1.25rem 1.25rem .9rem;display:flex;flex-direction:column;gap:.6rem">
+    return `<div style="${sCard};border-color:var(--acc);padding:1.25rem 1.25rem .9rem;display:flex;flex-direction:column;gap:.6rem">
         <textarea id="briefing" oninput="S.focusBozza=this.value" placeholder="Qual è la priorità di oggi?"
           style="width:100%;background:transparent;border:none;font-size:.9rem;line-height:1.6;color:var(--testo);font-style:italic;resize:none;min-height:70px">${esc(bozza)}</textarea>
         <div style="display:flex;justify-content:flex-end">
@@ -1169,13 +1169,13 @@ function renderFocus(){
         </div>
       </div>`;
   }
-  if(!testo) return `<div style="${sCard};padding:1.5rem">
+  if(!testo) return `<div style="${sCard};border-color:var(--acc);padding:1.5rem">
       <p style="font-size:.85rem;color:var(--t3);font-style:italic;line-height:1.5">Il capo non ha ancora scritto il focus di oggi.</p>
     </div>`;
-  return `<div style="${sCard};padding:1.5rem;position:relative">
+  return `<div style="${sCard};border-color:var(--acc);padding:1.5rem;position:relative">
       ${capo?`<button onclick="modificaFocus()" aria-label="Modifica il focus" title="Modifica"
-          style="position:absolute;top:.75rem;right:.75rem;width:2.6rem;height:2.6rem;border-radius:.9rem;background:var(--bordo);color:var(--t1);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center">${I.edit}</button>`:''}
-      <p class="fm" style="font-size:1.05rem;font-weight:800;color:var(--acc);line-height:1.45;letter-spacing:-.01em;white-space:pre-wrap;word-break:break-word;${capo?'padding-right:2.5rem':''}">${esc(testo)}</p>
+          style="position:absolute;top:.75rem;right:.75rem;width:2.6rem;height:2.6rem;border-radius:.9rem;background:var(--bordo);color:var(--t1);border:1px solid var(--acc);cursor:pointer;display:flex;align-items:center;justify-content:center">${I.edit}</button>`:''}
+      <p class="fm" style="font-size:.82rem;font-weight:800;color:var(--acc);line-height:1.55;letter-spacing:-.01em;white-space:pre-wrap;word-break:break-word;${capo?'padding-right:2.5rem':''}">${esc(testo)}</p>
     </div>`;
 }
 function modificaFocus(){
