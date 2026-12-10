@@ -66,6 +66,11 @@ codice di conferma per email.
 attesa — e in timeline resta scritto chi ha deciso. Il titolare può restringere
 l'approvazione a sé stesso con un interruttore nel Profilo.
 
+**Il gesto indietro resta dentro l'app.** Su Android il gesto (o il tasto) indietro non
+chiude più l'app: chiude la foto o la finestra aperta, dalle Impostazioni torna al Profilo,
+da un cantiere torna alla lista, da Magazzino, Cantieri, Taccuino e Profilo porta alla Home.
+Solo dalla Home si esce, e prima l'app chiede *"Vuoi davvero uscire dall'app?"*.
+
 **Backup.** Esporta e Importa dal Profilo. Finché i dati stanno nel browser è l'unica rete
 di sicurezza: se svuoti la cache, senza backup non torna niente.
 
