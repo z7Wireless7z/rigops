@@ -2296,22 +2296,35 @@ function cancellaTutto(){
 }
 
 /* ── TASTO / GESTO "INDIETRO" DEL TELEFONO ─────────────────────────────
-   Prima il gesto indietro chiudeva subito l'app, da qualunque schermata.
-   Ora torna indietro dentro l'app, un passo alla volta:
+   Il gesto indietro torna indietro dentro l'app, un passo alla volta:
      foto aperta / finestra / lista materiali  → si chiude
      Impostazioni                              → si torna al Profilo
      dentro un cantiere                        → si torna alla scheda di prima
      Magazzino, Cantieri, Taccuino, Profilo    → si va alla Home
      Home                                      → "Vuoi davvero uscire dall'app?"
-   Come funziona: sopra la pagina si tiene una "pagina finta" nella cronologia
-   del browser. Il gesto indietro toglie quella, l'app se ne accorge (popstate),
-   fa il suo passo indietro e ne rimette un'altra. Solo dalla Home, con la
-   domanda aperta, la pagina finta non viene rimessa: un altro indietro esce. */
-const GUARDIA = {rig:'guardia'};
-function mettiGuardia(){
-  if(history.state && history.state.rig==='guardia') return;
-  try{ history.pushState(GUARDIA,''); }catch{}
+   Come funziona: sopra la pagina vera si tengono alcune "pagine finte" nella
+   cronologia del browser. Ogni gesto indietro ne toglie una, l'app se ne
+   accorge (popstate) e fa il suo passo indietro.
+   La regola di Chrome (e Safari) contro i siti che non ti lasciano andare via:
+   una pagina finta messa SENZA che l'utente abbia toccato lo schermo viene
+   saltata, e l'app si chiude. Percio' le pagine finte si mettono SOLO quando
+   si tocca lo schermo, e se ne mettono fino a SCORTA insieme: cosi' bastano
+   anche per tanti gesti indietro di fila senza toccare niente. Dopo un gesto
+   indietro non se ne aggiungono (sarebbero saltate): si rabboccano al tocco
+   successivo. */
+const SCORTA = 6;
+let livello = 0;          // quante pagine finte ci sono sotto quella attuale, piu' lei
+let ignoraPop = false;    // il prossimo popstate l'abbiamo causato noi
+const livelloDi = st => (st && st.rig) ? (st.n || 1) : 0;
+livello = livelloDi(history.state);
+function riempiGuardie(){
+  if(S.chiediUscita) return;
+  try{ while(livello < SCORTA){ livello++; history.pushState({rig:'guardia', n:livello}, ''); } }catch{}
 }
+// "capture" = prima di ogni altro tocco: la pagina finta e' gia' pronta.
+document.addEventListener('click', riempiGuardie, true);
+document.addEventListener('keydown', riempiGuardie, true);
+
 function tornaIndietro(){
   // Prima le cose aperte sopra la pagina
   if(S.lightbox){ chiudiVisore(); return true; }
@@ -2338,15 +2351,20 @@ function tornaIndietro(){
   return false;   // siamo in Home: qui si puo' uscire
 }
 window.addEventListener('popstate', e=>{
-  if(e.state && e.state.rig==='guardia') return;   // andati avanti, non indietro
-  if(S.chiediUscita){ chiudiUscita(); return; }
-  if(tornaIndietro()){ mettiGuardia(); return; }
-  S.chiediUscita=true; render();   // niente guardia: un altro indietro esce
+  const nuovo = livelloDi(e.state);
+  if(ignoraPop){ ignoraPop=false; livello=nuovo; return; }
+  if(nuovo > livello){ livello=nuovo; return; }   // andati avanti, non indietro
+  livello = nuovo;
+  if(tornaIndietro()) return;
+  // Home: si chiede, e si tolgono le pagine finte rimaste, cosi' un altro
+  // gesto indietro esce davvero dall'app.
+  S.chiediUscita = true; render();
+  if(livello > 0){ ignoraPop = true; history.go(-livello); }
 });
-function chiudiUscita(){ S.chiediUscita=false; render(); mettiGuardia(); }
+function chiudiUscita(){ S.chiediUscita=false; render(); riempiGuardie(); }
 function esciDaApp(){
   // Un'app installata non sempre si lascia chiudere da sola: si prova,
-  // e se resta aperta si spiega di premere ancora indietro.
+  // e se resta aperta si spiega di fare ancora il gesto indietro.
   try{ window.close(); }catch{}
   setTimeout(()=>{ try{ history.back(); }catch{} }, 50);
   setTimeout(()=>{
@@ -2369,9 +2387,6 @@ function renderUscita(){
     </div>
   </div>`;
 }
-// All'avvio la pagina finta si mette subito; Chrome la rende sicura appena si
-// tocca lo schermo la prima volta.
-mettiGuardia();
 
 // ── AVVIO ──────────────────────────────────────────────────────
 applicaTema();
