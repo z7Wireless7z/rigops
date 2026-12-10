@@ -1286,7 +1286,7 @@ function renderMagazzino(){
             <label for="soglia-${m.id}" style="${sSot};color:var(--t1)">Avvisami quando scende a</label>
             <div style="display:flex;align-items:center;gap:.5rem">
               <input id="soglia-${m.id}" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" autocomplete="off" value="${sogliaMat(m)}"
-                onkeydown="if(event.key==='Enter'){event.preventDefault();confermaSoglia('${m.id}',this.value)}else if(event.key==='Escape'){S.sogliaMod=null;render()}"
+                onkeydown="if(event.key==='Enter'){event.preventDefault();confermaSoglia('${m.id}',this.value)}else if(event.key==='Escape'){event.preventDefault();S.sogliaMod=null;render()}"
                 onblur="confermaSoglia('${m.id}',this.value)"
                 style="width:4.5rem;height:2.9rem;text-align:center;font-size:1.15rem;font-weight:900;background:var(--bg);border:2px solid var(--acc);border-radius:.8rem;color:var(--testo)">
               <span style="font-size:.8rem;font-weight:700;color:var(--t2)">pz</span>
@@ -1297,7 +1297,7 @@ function renderMagazzino(){
           <div style="display:flex;align-items:center;background:color-mix(in srgb,var(--bg) 60%,transparent);padding:.4rem;border-radius:1rem;border:1px solid var(--bordo)">
             ${S.qtaMod===m.id
               ? `<input id="qta-${m.id}" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" autocomplete="off" value="${m.qta}" aria-label="Quantità di ${esc(m.nome)}"
-                  onkeydown="if(event.key==='Enter'){event.preventDefault();confermaQta('${m.id}',this.value)}else if(event.key==='Escape'){S.qtaMod=null;render()}"
+                  onkeydown="if(event.key==='Enter'){event.preventDefault();confermaQta('${m.id}',this.value)}else if(event.key==='Escape'){event.preventDefault();S.qtaMod=null;render()}"
                   onblur="confermaQta('${m.id}',this.value)"
                   style="width:5rem;height:2.9rem;text-align:center;font-size:1.2rem;font-weight:900;background:var(--bg);border:2px solid var(--acc);border-radius:.8rem;color:var(--testo)">
                  <button onpointerdown="event.preventDefault()" onclick="confermaQta('${m.id}',document.getElementById('qta-${m.id}')?.value)" aria-label="Conferma la quantità" style="margin-left:.4rem;width:2.9rem;height:2.9rem;background:var(--acc);color:var(--acc-su);border:none;border-radius:.8rem;cursor:pointer;display:flex;align-items:center;justify-content:center">${I.check.replace('width="14" height="14"','width="20" height="20"')}</button>`
@@ -2302,26 +2302,45 @@ function cancellaTutto(){
      dentro un cantiere                        → si torna alla scheda di prima
      Magazzino, Cantieri, Taccuino, Profilo    → si va alla Home
      Home                                      → "Vuoi davvero uscire dall'app?"
-   Come funziona: sopra la pagina vera si tengono alcune "pagine finte" nella
-   cronologia del browser. Ogni gesto indietro ne toglie una, l'app se ne
-   accorge (popstate) e fa il suo passo indietro.
-   La regola di Chrome (e Safari) contro i siti che non ti lasciano andare via:
-   una pagina finta messa SENZA che l'utente abbia toccato lo schermo viene
-   saltata, e l'app si chiude. Percio' le pagine finte si mettono SOLO quando
-   si tocca lo schermo, e se ne mettono fino a SCORTA insieme: cosi' bastano
-   anche per tanti gesti indietro di fila senza toccare niente. Dopo un gesto
-   indietro non se ne aggiungono (sarebbero saltate): si rabboccano al tocco
-   successivo. */
+
+   MODO 1 — Chrome recente (Android): "CloseWatcher", un "guardiano" che il
+   telefono avvisa al gesto indietro al posto di uscire. Non tocca la
+   cronologia, e cosi' il bottone "Esci" puo' chiudere davvero l'app (Chrome
+   lascia chiudere da sola solo un'app con una pagina sola in cronologia).
+   Ogni gesto indietro consuma il guardiano: l'app fa il suo passo e ne mette
+   un altro. In Home, con la domanda aperta, non se ne mette: un altro
+   indietro esce.
+
+   MODO 2 — telefoni senza guardiano (es. Safari): "pagine di riserva" nella
+   cronologia. Chrome e Safari saltano quelle messe senza un tocco dello
+   schermo, percio' si mettono solo al tocco, fino a SCORTA insieme. Qui
+   "Esci" non puo' chiudere l'app: si spiega di fare ancora indietro. */
+const CON_GUARDIANO = typeof CloseWatcher === 'function';
+let guardiano = null;
+function armaGuardiano(){
+  if(!CON_GUARDIANO || guardiano || S.chiediUscita) return;
+  try{
+    const g = new CloseWatcher();
+    g.onclose = ()=>{ if(guardiano===g) guardiano=null; setTimeout(gestoIndietro, 0); };
+    guardiano = g;
+  }catch{}
+}
+function gestoIndietro(){
+  if(S.chiediUscita){ chiudiUscita(); return; }
+  if(tornaIndietro()){ armaGuardiano(); return; }
+  S.chiediUscita = true; render();   // niente guardiano: un altro indietro esce
+}
+
 const SCORTA = 6;
-let livello = 0;          // quante pagine finte ci sono sotto quella attuale, piu' lei
+let livello = 0;          // quante pagine di riserva ci sono sotto quella attuale, piu' lei
 let ignoraPop = false;    // il prossimo popstate l'abbiamo causato noi
 const livelloDi = st => (st && st.rig) ? (st.n || 1) : 0;
 livello = livelloDi(history.state);
 function riempiGuardie(){
-  if(S.chiediUscita) return;
+  if(CON_GUARDIANO || S.chiediUscita) return;
   try{ while(livello < SCORTA){ livello++; history.pushState({rig:'guardia', n:livello}, ''); } }catch{}
 }
-// "capture" = prima di ogni altro tocco: la pagina finta e' gia' pronta.
+// "capture" = prima di ogni altro tocco: la pagina di riserva e' gia' pronta.
 document.addEventListener('click', riempiGuardie, true);
 document.addEventListener('keydown', riempiGuardie, true);
 
@@ -2351,35 +2370,40 @@ function tornaIndietro(){
   return false;   // siamo in Home: qui si puo' uscire
 }
 window.addEventListener('popstate', e=>{
+  if(CON_GUARDIANO) return;
   const nuovo = livelloDi(e.state);
   if(ignoraPop){ ignoraPop=false; livello=nuovo; return; }
   if(nuovo > livello){ livello=nuovo; return; }   // andati avanti, non indietro
   livello = nuovo;
   if(tornaIndietro()) return;
-  // Home: si chiede, e si tolgono le pagine finte rimaste, cosi' un altro
+  // Home: si chiede, e si tolgono le pagine di riserva rimaste, cosi' un altro
   // gesto indietro esce davvero dall'app.
   S.chiediUscita = true; render();
   if(livello > 0){ ignoraPop = true; history.go(-livello); }
 });
-function chiudiUscita(){ S.chiediUscita=false; render(); riempiGuardie(); }
+function chiudiUscita(){ S.chiediUscita=false; render(); armaGuardiano(); riempiGuardie(); }
 function esciDaApp(){
-  // Un'app installata non sempre si lascia chiudere da sola: si prova,
-  // e se resta aperta si spiega di fare ancora il gesto indietro.
   try{ window.close(); }catch{}
-  setTimeout(()=>{ try{ history.back(); }catch{} }, 50);
+  // Se l'app e' ancora aperta (aperta nel browser e non dall'icona, o un
+  // telefono che non lo permette) si torna alla pagina di prima, se c'e',
+  // e si spiega di fare ancora il gesto indietro.
   setTimeout(()=>{
-    if(document.visibilityState==='visible' && S.chiediUscita){
-      const p=document.getElementById('uscita-aiuto');
-      if(p) p.style.display='block';
-    }
-  }, 600);
+    if(document.visibilityState!=='visible' || !S.chiediUscita) return;
+    try{ history.back(); }catch{}
+    setTimeout(()=>{
+      if(document.visibilityState==='visible' && S.chiediUscita){
+        const p=document.getElementById('uscita-aiuto');
+        if(p) p.style.display='block';
+      }
+    }, 500);
+  }, 300);
 }
 function renderUscita(){
   return `<div onclick="chiudiUscita()" style="position:fixed;inset:0;background:rgba(0,0,0,.85);backdrop-filter:blur(8px);z-index:250;display:flex;align-items:center;justify-content:center;padding:1.5rem">
     <div onclick="event.stopPropagation()" class="su" style="width:100%;max-width:22rem;background:var(--sup);border-radius:1.75rem;border:1px solid var(--bordo);padding:1.5rem;display:flex;flex-direction:column;gap:1rem;text-align:center">
       <h2 class="fd" style="margin:0;font-size:1.15rem;font-weight:900;color:var(--testo)">Vuoi davvero uscire dall'app?</h2>
       <p style="font-size:.75rem;color:var(--t2);line-height:1.5">Puoi anche fare di nuovo il gesto indietro per uscire.</p>
-      <p id="uscita-aiuto" style="display:none;font-size:.75rem;color:var(--acc);font-weight:700;line-height:1.5">Il telefono non lascia chiudere l'app da qui: fai il gesto indietro ancora una volta.</p>
+      <p id="uscita-aiuto" style="display:none;font-size:.75rem;color:var(--acc);font-weight:700;line-height:1.5">Da qui l'app non si riesce a chiudere: fai il gesto indietro ancora una volta.</p>
       <div style="display:flex;gap:.75rem">
         <button onclick="chiudiUscita()" style="${sBtn2};padding:1rem">Resta</button>
         <button onclick="esciDaApp()" style="${sBtn};padding:1rem">Esci</button>
@@ -2389,6 +2413,7 @@ function renderUscita(){
 }
 
 // ── AVVIO ──────────────────────────────────────────────────────
+armaGuardiano();
 applicaTema();
 if(S.account && S.account.stato==='attivo') registraDispositivo();
 const regScaduta = riprendiBozzaReg();
