@@ -11,8 +11,8 @@
 <script src="https://cdn.tailwindcss.com"></script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Outfit:wght@700;800;900&family=Unbounded:wght@800&display=swap" rel="stylesheet">
 <style>
-  /* I colori dell'app stanno tutti qui dentro: il titolare li cambia da
-     Impostazioni azienda e l'intera app cambia aspetto in un colpo solo. */
+  /* I colori dell'app stanno tutti qui dentro: ognuno li cambia per se'
+     dall'icona del tema nella Home, e l'intera app cambia aspetto in un colpo solo. */
   :root {
     --bg:      #09090b;   /* sfondo */
     --sup:     #18181b;   /* riquadri e schede */
@@ -128,7 +128,8 @@ const S = {
   addrSugg:[], newPrj:{name:'',desc:'',addr:'',date:new Date().toISOString().slice(0,10),tel:'',camp:''}, newPrjCoords:null,
   modPrj:null, addrScelto:'', addrNessuno:'',
   reg:{}, sostituzione:null, codiceInviato:null, msg:null, lightbox:null, impostazioni:false,
-  chiediUscita:false,
+  chiediUscita:false, showTema:false,
+  temi:      db.get('temi',{}),        // tema di ogni persona: {idAccount: {bg,sup,testo,acc}, _ultimo: ...}
 };
 
 function save(key,val){ S[key]=val; db.set(key,val); }
@@ -203,8 +204,24 @@ const aRGB = h => { const v=h.replace('#',''); return [0,2,4].map(i=>parseInt(v.
 const luce = h => { const [r,g,b]=aRGB(h).map(x=>{ x/=255; return x<=.03928? x/12.92 : ((x+.055)/1.055)**2.4; }); return .2126*r+.7152*g+.0722*b; };
 const mescola = (a,b,q) => { const A=aRGB(a),B=aRGB(b); return '#'+A.map((x,i)=>Math.round(x+(B[i]-x)*q).toString(16).padStart(2,'0')).join(''); };
 
+/* Il tema e' di ogni persona, non dell'azienda: ognuno sceglie il suo.
+   Si salva in rig_temi, un tema per ogni account (+ l'ultimo usato su questo
+   telefono, per le schermate prima di entrare). Chi non l'ha ancora scelto
+   tiene il tema che prima era dell'azienda: cosi' a nessuno cambia l'aspetto
+   dell'app da un giorno all'altro, e i backup vecchi restano validi. */
+function temaAttuale(){
+  const id = S.account?.id;
+  const mio = (id && S.temi[id]) || S.temi._ultimo || S.azienda?.tema || {};
+  return {...TEMA_BASE, ...mio};
+}
+function salvaTemaMio(tema){
+  const id = S.account?.id;
+  const temi = {...S.temi, _ultimo: tema};
+  if(id) temi[id] = tema;
+  save('temi', temi);
+}
 function applicaTema(){
-  const t = {...TEMA_BASE, ...(S.azienda?.tema||{})};
+  const t = temaAttuale();
   const o = {...OMINO_BASE, ...(S.azienda?.omino||{})};
   const chiaro = luce(t.bg) > .4;                       // sfondo chiaro o scuro?
   const opposto = chiaro ? '#000000' : '#ffffff';
@@ -389,11 +406,12 @@ async function meteo(lat=45.6495,lng=13.7768){
 }
 const iconaMeteo = c => c==null?'🌤️':c===0?'☀️':c<=3?'⛅':c<=48?'🌫️':c<=67?'🌧️':c>=95?'⛈️':'🌤️';
 const pillolaMeteo = () => S.weather
-  ? `<div id="meteo" style="display:flex;align-items:center;gap:.4rem;background:var(--sup);border:1px solid var(--bordo);padding:.5rem .75rem;border-radius:1rem;font-size:.8rem;font-weight:900">${iconaMeteo(S.weather.weather_code)} ${Math.round(S.weather.temperature_2m)}°</div>`
+  ? `<div id="meteo" style="display:flex;align-items:center;gap:.4rem;background:var(--sup);border:1px solid var(--bordo);padding:.5rem .75rem;border-radius:1rem;font-size:.8rem;font-weight:900;white-space:nowrap">${iconaMeteo(S.weather.weather_code)} ${Math.round(S.weather.temperature_2m)}°</div>`
   : `<div id="meteo"></div>`;
 
 // ── ICONE ──────────────────────────────────────────────────────
 const I = {
+  tema:`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>`,
   plus:`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
   minus:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
   trash:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`,
@@ -503,7 +521,8 @@ function render(){
       ${renderNav()}
     </div>
     ${S.showNewPrj?renderNewPrjModal():''}
-    ${S.showSquadra?renderSquadraModal():''}`;
+    ${S.showSquadra?renderSquadraModal():''}
+    ${S.showTema?renderTemaModal():''}`;
   // Togliendo il campo dove c'e' il cursore il telefono fa scattare "uscita dal
   // campo": il segnale serve a non prenderla per un'uscita vera (vedi salvaFase).
   ridisegnando = true;
@@ -1106,16 +1125,17 @@ function renderHome(){
   const tl=S.timeline.slice(0,S.tlMostra);
   let giornoPrec='';
   return `<div class="su" style="padding:1.5rem;display:flex;flex-direction:column;gap:1.75rem">
-    <header style="display:flex;justify-content:space-between;align-items:center">
-      <div style="display:flex;align-items:center;gap:.6rem">
+    <header style="display:flex;justify-content:space-between;align-items:center;gap:.6rem">
+      <div style="display:flex;align-items:center;gap:.6rem;min-width:0">
         <div style="background:var(--sup);border:1px solid var(--bordo);border-radius:.9rem;padding:.4rem .6rem;display:flex;align-items:center"><img src="icons/marchio.png" alt="RigOps" style="height:2.1rem;width:auto;display:block"></div>
-        <div>
+        <div style="min-width:0">
           <h1 class="fm" style="font-size:1.05rem;font-weight:800;letter-spacing:-.02em;line-height:1">Rig<span style="color:var(--acc)">Ops</span></h1>
-          <p style="font-size:.6rem;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--t3)">${esc(S.azienda?.nome||'')}</p>
+          <p style="font-size:.6rem;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--t3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(S.azienda?.nome||'')}</p>
         </div>
       </div>
-      <div style="display:flex;gap:.5rem;align-items:center">
+      <div style="display:flex;gap:.5rem;align-items:center;flex-shrink:0">
         ${pillolaMeteo()}
+        <button onclick="S.showTema=true;render()" aria-label="Cambia tema" title="Cambia tema" style="background:var(--sup);padding:.7rem;border-radius:1rem;border:1px solid var(--bordo);color:var(--t1);cursor:pointer;display:flex">${I.tema}</button>
         <button onclick="S.showSquadra=true;render()" style="background:var(--sup);padding:.7rem;border-radius:1rem;border:1px solid var(--bordo);color:var(--t1);cursor:pointer;display:flex">${I.users}</button>
       </div>
     </header>
@@ -1149,7 +1169,7 @@ function renderHome(){
         const giorno=fmtGiorno(e.timestamp), testa=giorno!==giornoPrec;
         giornoPrec=giorno;
         return `${testa?`<p style="font-size:.6rem;font-weight:900;text-transform:uppercase;letter-spacing:.15em;color:var(--acc);margin:.25rem 0 .75rem">${esc(giorno)}</p>`:''}
-      <div style="display:flex;gap:1rem;align-items:flex-start;padding-bottom:1rem;margin-bottom:1rem;border-bottom:1px solid var(--sup)">
+      <div style="display:flex;gap:1rem;align-items:flex-start;padding-bottom:1rem;margin-bottom:1rem;border-bottom:1px solid rgba(var(--acc-rgb),.45)">
         <div style="width:2.25rem;height:2.25rem;border-radius:50%;background:var(--sup);border:1px solid ${e.tipo==='WARNING'?'#ef4444':e.tipo==='SUCCESS'?'#22c55e':'var(--acc)'};display:flex;align-items:center;justify-content:center;font-size:.65rem;font-weight:900;flex-shrink:0">${iniz(e.userName)}</div>
         <div style="flex:1;min-width:0">
           <div style="display:flex;justify-content:space-between;gap:.5rem">
@@ -2045,14 +2065,8 @@ const TEMI_PRONTI = {
   'Chiaro':   { bg:'#f4f4f5', sup:'#ffffff', testo:'#18181b', acc:'#ea580c' },
 };
 
-function renderImpostazioni(){
-  const az=S.azienda||{};
-  const tema={...TEMA_BASE,...(az.tema||{})};
-  const om={...OMINO_BASE,...(az.omino||{})};
-  const altri=S.membri.filter(m=>m.stato==='attivo'&&m.tipo!=='capo');
-  const sSez='font-size:.65rem;font-weight:700;text-transform:uppercase;letter-spacing:.15em;color:var(--acc);margin-bottom:.9rem';
-
-  const colore=(etichetta,chiave,valore,fn)=>`
+// Una riga con un selettore di colore: serve al tema (Home) e alla divisa (Impostazioni).
+const colore=(etichetta,chiave,valore,fn)=>`
     <label style="display:flex;align-items:center;justify-content:space-between;gap:1rem;background:var(--bg);border:1px solid var(--bordo);border-radius:1rem;padding:.75rem 1rem;cursor:pointer">
       <span style="font-size:.78rem;font-weight:600;color:var(--t1)">${etichetta}</span>
       <span style="display:flex;align-items:center;gap:.6rem">
@@ -2061,6 +2075,14 @@ function renderImpostazioni(){
           style="width:2.4rem;height:2.4rem;border:1px solid var(--bordo);border-radius:.7rem;background:none;cursor:pointer;padding:2px">
       </span>
     </label>`;
+
+function renderImpostazioni(){
+  const az=S.azienda||{};
+  const om={...OMINO_BASE,...(az.omino||{})};
+  const altri=S.membri.filter(m=>m.stato==='attivo'&&m.tipo!=='capo');
+  const sSez='font-size:.65rem;font-weight:700;text-transform:uppercase;letter-spacing:.15em;color:var(--acc);margin-bottom:.9rem';
+
+
 
   return `<div class="su" style="height:100dvh;display:flex;flex-direction:column;background:var(--bg);overflow:hidden">
     <header style="padding:1.25rem 1.5rem;border-bottom:1px solid var(--sup);display:flex;align-items:center;gap:.75rem;flex-shrink:0">
@@ -2137,29 +2159,6 @@ function renderImpostazioni(){
         </div>
       </section>
 
-      <!-- COLORI -->
-      <section>
-        <p style="${sSez}">Colori dell'app</p>
-        <div style="display:flex;gap:.5rem;margin-bottom:1rem;flex-wrap:wrap">
-          ${Object.entries(TEMI_PRONTI).map(([nome,t])=>`
-            <button onclick="temaPronto('${nome}')" style="flex:1;min-width:4.5rem;background:${t.bg};border:1px solid ${JSON.stringify(t)===JSON.stringify(tema)?t.acc:'var(--bordo)'};border-radius:1rem;padding:.7rem .4rem;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:.4rem">
-              <span style="display:flex;gap:3px">
-                <span style="width:9px;height:9px;border-radius:50%;background:${t.acc}"></span>
-                <span style="width:9px;height:9px;border-radius:50%;background:${t.sup};border:1px solid ${t.testo}33"></span>
-                <span style="width:9px;height:9px;border-radius:50%;background:${t.testo}"></span>
-              </span>
-              <span style="font-size:.58rem;font-weight:900;text-transform:uppercase;color:${t.testo}">${nome}</span>
-            </button>`).join('')}
-        </div>
-        <div style="display:flex;flex-direction:column;gap:.6rem">
-          ${colore('Sfondo','bg',tema.bg,'setTema')}
-          ${colore('Riquadri e schede','sup',tema.sup,'setTema')}
-          ${colore('Testo','testo',tema.testo,'setTema')}
-          ${colore('Colore dell’azienda','acc',tema.acc,'setTema')}
-        </div>
-        <p style="font-size:.65rem;color:var(--t3);margin-top:.7rem;line-height:1.4">I grigi delle scritte si calcolano da soli, così restano leggibili sia su fondo scuro che chiaro.</p>
-      </section>
-
       <!-- OMINO -->
       <section>
         <p style="${sSez}">La divisa della squadra</p>
@@ -2174,7 +2173,7 @@ function renderImpostazioni(){
           ${colore('Pantaloni','pant',om.pant,'setOmino')}
           ${colore('Scarpe','scarpe',om.scarpe,'setOmino')}
         </div>
-        <button onclick="resetAspetto()" style="${sBtn2};margin-top:1rem">Rimetti i colori di partenza</button>
+        <button onclick="resetAspetto()" style="${sBtn2};margin-top:1rem">Rimetti la divisa di partenza</button>
       </section>
 
     </div>
@@ -2192,8 +2191,7 @@ function salvaDatiAzienda(){
   avviso(cambiata?'Salvato. La nuova email va confermata (col server arriverà il codice)':'Dati salvati');
 }
 function setTema(chiave,valore){
-  const tema={...TEMA_BASE,...(S.azienda.tema||{}),[chiave]:valore};
-  save('azienda',{...S.azienda,tema});
+  salvaTemaMio({...temaAttuale(),[chiave]:valore});
   // Mentre si regola il colore cambiano solo i colori (applicaTema) e la sigla
   // accanto: prima si ridisegnava tutta la pagina e il selettore poteva chiudersi.
   // Il ridisegno completo arriva quando il colore e' scelto (onchange).
@@ -2205,13 +2203,47 @@ function setOmino(chiave,valore){
   applicaTema();   // come setTema: il ridisegno lo fa onchange
 }
 function temaPronto(nome){
-  save('azienda',{...S.azienda,tema:{...TEMI_PRONTI[nome]}});
+  salvaTemaMio({...TEMI_PRONTI[nome]});
   applicaTema(); render(); avviso(`Tema «${nome}» applicato`);
 }
+// Solo la divisa: il tema e' di ognuno e si cambia dalla Home.
 function resetAspetto(){
-  if(!confirm('Rimettere i colori di partenza?')) return;
-  save('azienda',{...S.azienda,tema:{...TEMA_BASE},omino:{...OMINO_BASE}});
-  applicaTema(); render(); avviso('Colori rimessi come all\'inizio');
+  if(!confirm('Rimettere i colori di partenza della divisa?')) return;
+  save('azienda',{...S.azienda,omino:{...OMINO_BASE}});
+  applicaTema(); render(); avviso('Divisa rimessa come all\'inizio');
+}
+
+// ── FINESTRA DEL TEMA (icona in alto a destra nella Home) ──────
+function renderTemaModal(){
+  const tema=temaAttuale();
+  return `<div onclick="S.showTema=false;render()" style="position:fixed;inset:0;background:rgba(0,0,0,.85);backdrop-filter:blur(8px);z-index:70;display:flex;align-items:center;justify-content:center;padding:1.5rem">
+    <div onclick="event.stopPropagation()" class="su" style="width:100%;max-width:26rem;max-height:85dvh;overflow-y:auto;background:var(--sup);border-radius:1.75rem;border:1px solid var(--bordo);padding:1.5rem">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.4rem">
+        <h2 class="fd" style="font-size:1.25rem;font-weight:900;text-transform:uppercase;font-style:italic">Tema</h2>
+        <button onclick="S.showTema=false;render()" style="color:var(--t2);background:none;border:none;cursor:pointer;font-size:.8rem;font-weight:700">Chiudi</button>
+      </div>
+      <p style="font-size:.72rem;color:var(--t2);line-height:1.5;margin-bottom:1.1rem">Vale solo per te: gli altri della squadra tengono il loro.</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-bottom:1.25rem">
+        ${Object.entries(TEMI_PRONTI).map(([nome,t])=>`
+          <button onclick="temaPronto('${nome}')" style="background:${t.bg};border:2px solid ${JSON.stringify(t)===JSON.stringify(tema)?t.acc:'var(--bordo)'};border-radius:1rem;padding:.9rem .4rem;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:.45rem">
+            <span style="display:flex;gap:3px">
+              <span style="width:10px;height:10px;border-radius:50%;background:${t.acc}"></span>
+              <span style="width:10px;height:10px;border-radius:50%;background:${t.sup};border:1px solid ${t.testo}33"></span>
+              <span style="width:10px;height:10px;border-radius:50%;background:${t.testo}"></span>
+            </span>
+            <span style="font-size:.62rem;font-weight:900;text-transform:uppercase;color:${t.testo}">${nome}</span>
+          </button>`).join('')}
+      </div>
+      <p style="${sSot};margin-bottom:.6rem">Oppure scegli tu i colori</p>
+      <div style="display:flex;flex-direction:column;gap:.6rem">
+        ${colore('Sfondo','bg',tema.bg,'setTema')}
+        ${colore('Riquadri e schede','sup',tema.sup,'setTema')}
+        ${colore('Testo','testo',tema.testo,'setTema')}
+        ${colore('Colore principale','acc',tema.acc,'setTema')}
+      </div>
+      <p style="font-size:.65rem;color:var(--t3);margin-top:.7rem;line-height:1.4">I grigi delle scritte si calcolano da soli, così restano leggibili sia su fondo scuro che chiaro.</p>
+    </div>
+  </div>`;
 }
 function delega(id){
   const m=S.membri.find(x=>x.id===id); if(!m) return;
@@ -2349,6 +2381,7 @@ function tornaIndietro(){
   if(S.lightbox){ chiudiVisore(); return true; }
   if(S.showNewPrj){ S.showNewPrj=false; S.modPrj=null; render(); return true; }
   if(S.showSquadra){ S.showSquadra=false; render(); return true; }
+  if(S.showTema){ S.showTema=false; render(); return true; }
   // Una fase che si stava riscrivendo: si salva, come quando si esce dal campo
   if(S.editMilId && S.selPrj){
     const el=document.getElementById('fase-mod');
