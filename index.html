@@ -537,6 +537,32 @@ function render(){
   if(bozze) rimettiBozze(bozze);
   segnaCampoErrore();
   preparaModuli();
+  ricordaVista();
+}
+
+/* ── DOVE SI ERA, DOPO UN AGGIORNAMENTO ────────────────────────────────
+   Prima, aggiornando la pagina (tira giu' per ricaricare) si tornava sempre
+   alla Home. Ora ogni volta che si cambia schermata si annota dove si e':
+   scheda in basso, cantiere aperto con la sua linguetta, Impostazioni.
+   Si usa sessionStorage, che resta con l'aggiornamento ma si svuota quando
+   l'app viene chiusa del tutto: riaprendola dall'icona si parte dalla Home.
+   Non e' tra i dati (non inizia con rig_ in localStorage) e non va nel backup. */
+const CHIAVE_VISTA = 'rigops_vista';
+function ricordaVista(){
+  if(!S.account) return;
+  try{ sessionStorage.setItem(CHIAVE_VISTA, JSON.stringify({tab:S.tab, selPrj:S.selPrj, prjTab:S.prjTab, impostazioni:!!S.impostazioni})); }catch{}
+}
+function riprendiVista(){
+  if(!S.account || S.account.stato!=='attivo') return;
+  let v=null;
+  try{ v=JSON.parse(sessionStorage.getItem(CHIAVE_VISTA)||'null'); }catch{}
+  if(!v) return;
+  if(['home','magazzino','cantieri','taccuino','profilo'].includes(v.tab)) S.tab=v.tab;
+  if(v.selPrj && S.projects.some(p=>p.id===v.selPrj)){
+    S.selPrj=v.selPrj;
+    if(['info','note','foto'].includes(v.prjTab)) S.prjTab=v.prjTab;
+  }
+  if(v.impostazioni && puoAmministrare(S.account)) S.impostazioni=true;
 }
 
 /* ── TIRA GIU' PER RICARICARE ────────────────────────────────────────────
@@ -2467,6 +2493,7 @@ armaGuardiano();
 applicaTema();
 if(S.account && S.account.stato==='attivo') registraDispositivo();
 const regScaduta = riprendiBozzaReg();
+riprendiVista();
 render();
 if(regScaduta) avviso('La registrazione lasciata a metà è scaduta: ricominciala da «Registra Azienda»','ko');
 meteo();

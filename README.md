@@ -72,6 +72,10 @@ da un cantiere torna alla lista, da Magazzino, Cantieri, Taccuino e Profilo port
 Solo dalla Home si esce, e prima l'app chiede *"Vuoi davvero uscire dall'app?"*: **Esci**
 chiude l'app, **Resta** la lascia aperta, un altro gesto indietro esce.
 
+**Aggiornando la pagina si resta dove si era.** Se tiri giù per ricaricare mentre sei nel
+Magazzino, resti nel Magazzino; dentro un cantiere resti nel cantiere, sulla stessa linguetta
+(Cantiere, Note o Foto). Riaprendo l'app da zero si parte dalla Home.
+
 **Niente cancellazioni per sbaglio.** Le note del Taccuino chiedono conferma prima di
 sparire. Dalla lista *"I vostri materiali"* tutti possono aggiungere nomi, ma solo il titolare
 o un amministratore li toglie. *Cancella tutto* nel Profilo lo vede solo chi amministra, e
