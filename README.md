@@ -41,7 +41,7 @@ ricerca degli indirizzi, che hanno bisogno di internet per forza.
 | | |
 |---|---|
 | **Primo avvio** | *Registra Azienda* (il capo, riceve un codice) o *Registra Operatore* (entra con quel codice) |
-| **🏠 Home** | Meteo, focus di giornata, materiali da comprare, timeline di cosa ha fatto la squadra. In alto a destra l'icona ◐ per scegliere il **tema** (Notte, Carbone, Cantiere, Chiaro o colori a scelta): vale solo per chi lo sceglie |
+| **🏠 Home** | Meteo, focus di giornata (lo scrive il capo o un amministratore e lo conferma col ✓; poi resta in arancione grassetto, e si cambia con la matita), materiali da comprare, timeline di cosa ha fatto la squadra. In alto a destra l'icona ◐ per scegliere il **tema** (Notte, Carbone, Cantiere, Chiaro o colori a scelta): vale solo per chi lo sceglie |
 | **📦 Magazzino** | Materiali e quantità, allarme scorta bassa, suggerimenti già pronti per il mestiere |
 | **🏗️ Cantieri** | Scheda per ogni lavoro: indirizzo con GPS e link a Maps, piano operativo a fasi, note, foto |
 | **📝 Taccuino** | Note personali con foto, fuori dai cantieri |

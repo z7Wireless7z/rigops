@@ -128,7 +128,7 @@ const S = {
   addrSugg:[], newPrj:{name:'',desc:'',addr:'',date:new Date().toISOString().slice(0,10),tel:'',camp:''}, newPrjCoords:null,
   modPrj:null, addrScelto:'', addrNessuno:'',
   reg:{}, sostituzione:null, codiceInviato:null, msg:null, lightbox:null, impostazioni:false,
-  chiediUscita:false, showTema:false,
+  chiediUscita:false, showTema:false, editFocus:false, focusBozza:null,
   temi:      db.get('temi',{}),        // tema di ogni persona: {idAccount: {bg,sup,testo,acc}, _ultimo: ...}
 };
 
@@ -1146,6 +1146,53 @@ function nav(t){ S.tab=t; S.selPrj=null; render(); }
 // ══════════════════════════════════════════════════════════════
 //  ⑤ HOME
 // ══════════════════════════════════════════════════════════════
+/* ── FOCUS DI GIORNATA ─────────────────────────────────────────────────
+   Lo scrive solo il capo o un amministratore. Prima lo poteva cambiare
+   chiunque, e ogni lettera si salvava subito. Ora si scrive, si conferma col
+   bottone ✓ in basso a destra, e da li' resta fisso, in arancione grassetto
+   come la scritta RigOps. Per cambiarlo c'e' la matita in alto a destra.
+   Gli altri lo leggono e basta. Il testo resta nella stessa chiave di prima
+   (rig_briefing), cosi' il focus gia' scritto e i backup vecchi valgono ancora.
+   Quello che si sta scrivendo e non e' ancora confermato sta in S.focusBozza:
+   non si perde cambiando scheda, ma non e' salvato finche' non si tocca ✓. */
+function renderFocus(){
+  const capo = puoAmministrare(S.account);
+  const testo = (S.briefing||'').trim();
+  if(capo && (S.editFocus || !testo)){
+    const bozza = S.focusBozza ?? S.briefing ?? '';
+    return `<div style="${sCard};padding:1.25rem 1.25rem .9rem;display:flex;flex-direction:column;gap:.6rem">
+        <textarea id="briefing" oninput="S.focusBozza=this.value" placeholder="Qual è la priorità di oggi?"
+          style="width:100%;background:transparent;border:none;font-size:.9rem;line-height:1.6;color:var(--testo);font-style:italic;resize:none;min-height:70px">${esc(bozza)}</textarea>
+        <div style="display:flex;justify-content:flex-end">
+          <button onclick="salvaFocus()" aria-label="Conferma il focus" title="Conferma"
+            style="width:2.9rem;height:2.9rem;border-radius:50%;background:var(--acc);color:var(--acc-su);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center">${I.check.replace(/14/g,'22')}</button>
+        </div>
+      </div>`;
+  }
+  if(!testo) return `<div style="${sCard};padding:1.5rem">
+      <p style="font-size:.85rem;color:var(--t3);font-style:italic;line-height:1.5">Il capo non ha ancora scritto il focus di oggi.</p>
+    </div>`;
+  return `<div style="${sCard};padding:1.5rem;position:relative">
+      ${capo?`<button onclick="modificaFocus()" aria-label="Modifica il focus" title="Modifica"
+          style="position:absolute;top:.75rem;right:.75rem;width:2.6rem;height:2.6rem;border-radius:.9rem;background:var(--bordo);color:var(--t1);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center">${I.edit}</button>`:''}
+      <p class="fm" style="font-size:1.05rem;font-weight:800;color:var(--acc);line-height:1.45;letter-spacing:-.01em;white-space:pre-wrap;word-break:break-word;${capo?'padding-right:2.5rem':''}">${esc(testo)}</p>
+    </div>`;
+}
+function modificaFocus(){
+  if(!puoAmministrare(S.account)) return;
+  S.editFocus=true; S.focusBozza=S.briefing||''; render();
+  const el=document.getElementById('briefing');
+  if(el){ el.focus(); const n=el.value.length; try{ el.setSelectionRange(n,n); }catch{} }
+}
+function salvaFocus(){
+  if(!puoAmministrare(S.account)) return;
+  const el=document.getElementById('briefing');
+  const v=String(el ? el.value : (S.focusBozza||'')).trim();
+  save('briefing', v);
+  S.editFocus=false; S.focusBozza=null; render();
+  avviso(v ? 'Focus di giornata salvato' : 'Focus di giornata tolto');
+}
+
 function renderHome(){
   const scarsi=S.materials.filter(scarso);
   const tl=S.timeline.slice(0,S.tlMostra);
@@ -1168,10 +1215,7 @@ function renderHome(){
 
     <section>
       <p style="${sSot};margin-bottom:.75rem">Focus di Giornata</p>
-      <div style="${sCard};padding:1.5rem">
-        <textarea id="briefing" oninput="db.set('briefing',this.value);S.briefing=this.value" placeholder="Qual è la priorità di oggi?"
-          style="width:100%;background:transparent;border:none;font-size:.9rem;line-height:1.6;color:var(--testo);font-style:italic;resize:none;min-height:70px">${esc(S.briefing)}</textarea>
-      </div>
+      ${renderFocus()}
     </section>
 
     ${scarsi.length?`<section>
